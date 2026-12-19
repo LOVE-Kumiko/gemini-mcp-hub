@@ -25,6 +25,20 @@
 
 ---
 
+## Screenshots
+
+> Runs strictly on loopback `http://127.0.0.1:28791` (left-click the Windows system tray icon to open), with built-in Light & Dark themes.
+
+<p align="center">
+  <img src="./docs/screenshots/dashboard-light.png" alt="Gemini MCP Hub Dashboard - Light Mode" width="100%" />
+</p>
+
+| Dark Mode (Night Aurora) | 29 Native Tools & Directory Whitelist |
+| :---: | :---: |
+| <img src="./docs/screenshots/dashboard-dark.png" alt="Gemini MCP Hub Dashboard - Dark Mode" width="100%" /> | <img src="./docs/screenshots/tools-grid.png" alt="Gemini MCP Hub Tools Matrix & Allowed Roots" width="100%" /> |
+
+---
+
 ## Highlights
 
 - **Ultra-Lightweight Native Go Single Binary (~8.7 MB)**: No Node.js, no Python runtime, no Docker, no `cloudflared` binary required. Runs as **1 process** using **< 2 MB idle RAM** (~5–6 MB active).

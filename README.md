@@ -25,6 +25,20 @@
 
 ---
 
+## 界面预览
+
+> 仅监听本机回环地址 `http://127.0.0.1:28791`（单击任务栏托盘图标即开），内置浅色 / 深色双主题切换。
+
+<p align="center">
+  <img src="./docs/screenshots/dashboard-light.png" alt="Gemini MCP Hub 本机控制台 - 浅色模式" width="100%" />
+</p>
+
+| 夜间深色主题（Dark Mode） | 29 项原生技能矩阵 & 目录白名单 |
+| :---: | :---: |
+| <img src="./docs/screenshots/dashboard-dark.png" alt="Gemini MCP Hub 本机控制台 - 深色模式" width="100%" /> | <img src="./docs/screenshots/tools-grid.png" alt="Gemini MCP Hub 技能矩阵与目录白名单" width="100%" /> |
+
+---
+
 ## 为什么做这个项目？
 
 平时使用网页版或手机端 **Gemini** 时，它无法触达你电脑里的代码仓库、终端、浏览器和桌面软件；而现有的 Node.js / Python 桥接方案往往需要装一堆依赖、挂多个后台进程，而且使用免费临时隧道每次重启电脑地址都会变。
