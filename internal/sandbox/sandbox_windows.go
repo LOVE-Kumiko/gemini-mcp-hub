@@ -470,14 +470,14 @@ func getWindowText(hwnd uintptr) string {
 		smtoAbortIfHung = 0x0002
 	)
 	var textLen uintptr
-	r, _, _ := procSendMessageTimeoutW.Call(hwnd, wmGetTextLength, 0, 0, smtoAbortIfHung, 80, uintptr(unsafe.Pointer(&textLen)))
+	r, _, _ := procSendMessageTimeoutW.Call(hwnd, wmGetTextLength, 0, 0, smtoAbortIfHung, 350, uintptr(unsafe.Pointer(&textLen)))
 	if r != 0 && textLen > 0 {
 		if textLen > 2048 {
 			textLen = 2048
 		}
 		buf := make([]uint16, textLen+1)
 		var copied uintptr
-		r2, _, _ := procSendMessageTimeoutW.Call(hwnd, wmGetText, textLen+1, uintptr(unsafe.Pointer(&buf[0])), smtoAbortIfHung, 80, uintptr(unsafe.Pointer(&copied)))
+		r2, _, _ := procSendMessageTimeoutW.Call(hwnd, wmGetText, textLen+1, uintptr(unsafe.Pointer(&buf[0])), smtoAbortIfHung, 350, uintptr(unsafe.Pointer(&copied)))
 		if r2 != 0 {
 			return syscall.UTF16ToString(buf)
 		}
