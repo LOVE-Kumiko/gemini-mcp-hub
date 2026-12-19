@@ -190,6 +190,12 @@ func (b *Bundle) inspectAndPublishMedia(
 		if insp.Audit != nil {
 			payload["visual_audit"] = insp.Audit
 		}
+		cfg := b.cfgMgr.Get()
+		if review, vErr := media.ReviewWithVisionAPI(ctx, cfg.VisionAPIKey, cfg.VisionModel, kind, insp.Base64, insp.MIME); review != "" {
+			payload["ai_vision_review"] = review
+		} else if vErr != nil {
+			payload["ai_vision_error"] = vErr.Error()
+		}
 	} else if inspErr != nil {
 		payload["visual_inspection"] = map[string]any{
 			"attached": false,

@@ -16,6 +16,8 @@
   "agyPath": "",
   "agyDefaultModel": "",
   "chromeDebugUrl": "http://127.0.0.1:9222",
+  "visionApiKey": "",
+  "visionModel": "gemini-2.5-flash",
   "logDir": "logs",
   "logLevel": "info",
   "logMaxSizeMB": 5,

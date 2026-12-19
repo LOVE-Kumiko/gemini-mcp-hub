@@ -72,6 +72,7 @@ func (a *Server) Handler() http.Handler {
 	mux.HandleFunc("/api/rotate-secret", a.handleRotateSecret)
 	mux.HandleFunc("/api/endpoint", a.handleEndpoint)
 	mux.HandleFunc("/api/relay", a.handleRelay)
+	mux.HandleFunc("/api/vision", a.handleVisionConfig)
 	mux.HandleFunc("/api/autostart", a.handleAutostart)
 	mux.HandleFunc("/api/media", a.handleMediaList)
 	mux.HandleFunc("/api/media/open", a.handleMediaOpen)
@@ -110,9 +111,11 @@ func (a *Server) handleStatus(w http.ResponseWriter, _ *http.Request) {
 		"toolCount":       a.mcpSrv.ToolCount(),
 		"mediaCount":      mediaCount,
 		"endpoint":        cfg.MaskedEndpointURL(),
-		"relayConfigured": cfg.RelayBaseURL != "" && cfg.RelayAdminToken != "",
-		"relayBaseUrl":    cfg.RelayBaseURL,
-		"autostart":       a.autostartOn.Load(),
+		"relayConfigured":  cfg.RelayBaseURL != "" && cfg.RelayAdminToken != "",
+		"relayBaseUrl":     cfg.RelayBaseURL,
+		"visionConfigured": strings.TrimSpace(cfg.VisionAPIKey) != "",
+		"visionModel":      cfg.VisionModel,
+		"autostart":        a.autostartOn.Load(),
 		"readOnlyMode":    cfg.ReadOnlyMode,
 		"disableShell": cfg.DisableShell,
 		"preventSleep": cfg.PreventSleep,
@@ -424,6 +427,35 @@ func (a *Server) handleRelay(w http.ResponseWriter, r *http.Request) {
 		"endpoint":  fullURL,
 		"masked":    a.cfgMgr.Get().MaskedEndpointURL(),
 	})
+}
+
+func (a *Server) handleVisionConfig(w http.ResponseWriter, r *http.Request) {
+	if r.Method != http.MethodPost {
+		http.Error(w, "POST required", http.StatusMethodNotAllowed)
+		return
+	}
+	var body struct {
+		VisionAPIKey string `json:"visionApiKey"`
+		VisionModel  string `json:"visionModel"`
+	}
+	if err := json.NewDecoder(r.Body).Decode(&body); err != nil {
+		http.Error(w, err.Error(), http.StatusBadRequest)
+		return
+	}
+	if err := a.cfgMgr.Update(func(c *config.Config) {
+		c.VisionAPIKey = strings.TrimSpace(body.VisionAPIKey)
+		if strings.TrimSpace(body.VisionModel) != "" {
+			c.VisionModel = strings.TrimSpace(body.VisionModel)
+		}
+	}); err != nil {
+		http.Error(w, err.Error(), http.StatusInternalServerError)
+		return
+	}
+	a.log.Info("admin", "Updated optional AI Vision API config via Admin UI", map[string]any{
+		"configured": strings.TrimSpace(a.cfgMgr.Get().VisionAPIKey) != "",
+		"model":      a.cfgMgr.Get().VisionModel,
+	})
+	writeJSON(w, map[string]any{"ok": true, "configured": strings.TrimSpace(a.cfgMgr.Get().VisionAPIKey) != ""})
 }
 
 func (a *Server) handleAutostart(w http.ResponseWriter, r *http.Request) {

@@ -12,6 +12,7 @@ import (
 	"image"
 	"image/color"
 	"image/png"
+	"os"
 	"os/exec"
 	"path/filepath"
 	"strconv"
@@ -21,6 +22,7 @@ import (
 	"unsafe"
 
 	"gemini-mcp-hub/internal/mcp"
+	"gemini-mcp-hub/internal/media"
 )
 
 var (
@@ -174,14 +176,17 @@ func (b *Bundle) registerDesktopTools(s *mcp.Server) {
 
 	s.Register(&mcp.ToolDef{
 		Name:        "desktop_screenshot",
-		Description: "Capture a live PNG screenshot of the Windows desktop or a cropped region. Supports grid=true (default) which overlays TRUE screen-pixel coordinate rulers so you can pass exact (x, y) directly to desktop_input without any scaling math.",
+		Description: "Capture a live PNG screenshot of the Windows desktop or a cropped region. Supports grid=true (default) overlaying TRUE screen-pixel coordinate rulers, optional save_path to save directly to disk, publish_preview to get a 1-click preview URL, and include_ocr=true to return recognized screen text + (cx, cy) coordinates alongside the image.",
 		InputSchema: schemaObj(map[string]any{
-			"x":         schemaInt("Optional crop X coordinate in native screen pixels"),
-			"y":         schemaInt("Optional crop Y coordinate in native screen pixels"),
-			"width":     schemaInt("Optional crop width (0 = full screen)"),
-			"height":    schemaInt("Optional crop height (0 = full screen)"),
-			"grid":      schemaBool("Overlay true-screen-coordinate ruler grid (default true)"),
-			"max_width": schemaInt("Downscale wide HiDPI screenshots for fast vision transfer (default 1400, 0 = original size)"),
+			"x":               schemaInt("Optional crop X coordinate in native screen pixels"),
+			"y":               schemaInt("Optional crop Y coordinate in native screen pixels"),
+			"width":           schemaInt("Optional crop width (0 = full screen)"),
+			"height":          schemaInt("Optional crop height (0 = full screen)"),
+			"grid":            schemaBool("Overlay true-screen-coordinate ruler grid (default true)"),
+			"max_width":       schemaInt("Downscale wide HiDPI screenshots for fast transfer (default 1400, 0 = original size)"),
+			"save_path":       schemaStr("Optional file path to save the PNG screenshot directly on disk"),
+			"publish_preview": schemaBool("Register saved screenshot for 1-click Preview URL (default true when save_path is set)"),
+			"include_ocr":     schemaBool("Also run offline WinRT OCR and attach screen text + (cx, cy) coordinates in JSON text (default false)"),
 		}, nil),
 		Annotations: readOnlyAnnot("Capture desktop screenshot with coordinate grid"),
 		Handler:     b.handleDesktopScreenshot,
@@ -509,41 +514,113 @@ func captureScreenPNG(x, y, w, h int, withGrid bool, maxWidth int) ([]byte, int,
 	return buf.Bytes(), cw, ch, sw, sh, nil
 }
 
-func (b *Bundle) handleDesktopScreenshot(_ context.Context, args map[string]any) (*mcp.ToolResult, error) {
+type desktopOCRLine struct {
+	Text string `json:"text"`
+	CX   int    `json:"cx"`
+	CY   int    `json:"cy"`
+}
+
+func (b *Bundle) handleDesktopScreenshot(ctx context.Context, args map[string]any) (*mcp.ToolResult, error) {
 	x := intArg(args, "x", 0)
 	y := intArg(args, "y", 0)
 	w := intArg(args, "width", 0)
 	h := intArg(args, "height", 0)
 	grid := boolArg(args, "grid", true)
 	maxW := intArg(args, "max_width", 1400)
+	saveRaw := strings.TrimSpace(strArg(args, "save_path", ""))
+	publishPreview := boolArg(args, "publish_preview", saveRaw != "")
+	includeOCR := boolArg(args, "include_ocr", false)
+
+	var savePath string
+	if saveRaw != "" {
+		var err error
+		savePath, err = b.guard.ResolvePath(saveRaw, true)
+		if err != nil {
+			return nil, err
+		}
+		if err := os.MkdirAll(filepath.Dir(savePath), 0o755); err != nil {
+			return nil, err
+		}
+	}
 
 	pngBytes, cw, ch, sw, sh, err := captureScreenPNG(x, y, w, h, grid, maxW)
 	if err != nil {
 		return nil, err
 	}
-	note := fmt.Sprintf("Captured region (%d,%d) %dx%d of %dx%d screen (%d bytes PNG, grid=%v). Grid numbers are TRUE native screen pixels — pass them directly to desktop_input.", x, y, cw, ch, sw, sh, len(pngBytes), grid)
+
+	payload := map[string]any{
+		"ok":         true,
+		"region":     fmt.Sprintf("(%d,%d) %dx%d", x, y, cw, ch),
+		"screen":     fmt.Sprintf("%dx%d", sw, sh),
+		"png_bytes":  len(pngBytes),
+		"grid":       grid,
+		"coord_note": "Grid numbers and OCR (cx, cy) are TRUE native screen pixels — pass directly to desktop_input.",
+	}
+
+	if savePath != "" {
+		if err := os.WriteFile(savePath, pngBytes, 0o644); err != nil {
+			return nil, err
+		}
+		payload["saved_path"] = savePath
+		if publishPreview && b.media != nil {
+			if item, err := b.media.Register(savePath, filepath.Base(savePath), cw, ch, ""); err == nil {
+				urls := b.media.BuildURLs(item)
+				primary := urls.PublicView
+				if primary == "" {
+					primary = urls.LocalView
+				}
+				payload["preview_url"] = primary
+				payload["local_preview_url"] = urls.LocalView
+				payload["markdown_preview"] = fmt.Sprintf("[高清预览截图：%s](%s) · [本机打开 / 定位文件夹](%s)", item.Title, primary, urls.LocalView)
+			}
+		}
+	}
+
+	if includeOCR {
+		if ocrLines, _, _, oErr := b.runDesktopOCR(ctx, ""); oErr == nil {
+			if len(ocrLines) > 60 {
+				ocrLines = ocrLines[:60]
+			}
+			payload["ocr_count"] = len(ocrLines)
+			payload["ocr_lines"] = ocrLines
+		}
+	}
+
+	cfg := b.cfgMgr.Get()
+	if strings.TrimSpace(cfg.VisionAPIKey) != "" || strings.TrimSpace(os.Getenv("GEMINI_API_KEY")) != "" {
+		if rev, err := media.ReviewWithVisionAPI(ctx, cfg.VisionAPIKey, cfg.VisionModel, "image", base64.StdEncoding.EncodeToString(pngBytes), "image/png"); rev != "" {
+			payload["ai_vision_review"] = rev
+		} else if err != nil {
+			payload["ai_vision_error"] = err.Error()
+		}
+	}
+
+	rawJSON, _ := json.MarshalIndent(payload, "", "  ")
 	return &mcp.ToolResult{
 		Content: []mcp.ContentItem{
-			{Type: "text", Text: note},
+			{Type: "text", Text: string(rawJSON)},
 			{Type: "image", Data: base64.StdEncoding.EncodeToString(pngBytes), MimeType: "image/png"},
 		},
 	}, nil
 }
 
-func (b *Bundle) handleDesktopOCR(ctx context.Context, args map[string]any) (*mcp.ToolResult, error) {
+func (b *Bundle) runDesktopOCR(ctx context.Context, query string) ([]desktopOCRLine, int, int, error) {
 	// OCR runs on full-res ungridded capture for maximum accuracy
 	pngBytes, w, h, _, _, err := captureScreenPNG(0, 0, 0, 0, false, 0)
 	if err != nil {
-		return nil, err
+		return nil, 0, 0, err
 	}
 	tmpPNG := filepath.Join(b.cfgMgr.DataDir(), fmt.Sprintf("ocr-%d.png", time.Now().UnixNano()))
 	if err := writeFileDirect(tmpPNG, pngBytes); err != nil {
-		return nil, err
+		return nil, 0, 0, err
 	}
 	defer removeFileDirect(tmpPNG)
 
-	query := strings.ToLower(strings.TrimSpace(strArg(args, "query", "")))
 	ps := fmt.Sprintf(`
+$ProgressPreference = 'SilentlyContinue'
+$ErrorActionPreference = 'Stop'
+[Console]::OutputEncoding = [System.Text.Encoding]::UTF8
+$OutputEncoding = [System.Text.Encoding]::UTF8
 Add-Type -AssemblyName System.Runtime.WindowsRuntime
 $asTaskGeneric = ([System.WindowsRuntimeSystemExtensions].GetMethods() | Where-Object { $_.Name -eq 'AsTask' -and $_.GetParameters().Count -eq 1 -and $_.GetParameters()[0].ParameterType.Name -eq 'IAsyncOperation`+"`"+`1' })[0]
 function Await($op, $t) { $asTaskGeneric.MakeGenericMethod($t).Invoke($null, @($op)).GetAwaiter().GetResult() }
@@ -556,7 +633,7 @@ $decoder = Await ([Windows.Graphics.Imaging.BitmapDecoder]::CreateAsync($stream)
 $bmp = Await ($decoder.GetSoftwareBitmapAsync()) ([Windows.Graphics.Imaging.SoftwareBitmap])
 $engine = [Windows.Media.Ocr.OcrEngine]::TryCreateFromUserProfileLanguages()
 $res = Await ($engine.RecognizeAsync($bmp)) ([Windows.Media.Ocr.OcrResult])
-$items = @()
+$items = New-Object System.Collections.ArrayList
 foreach ($line in $res.Lines) {
   $minX = 99999; $minY = 99999; $maxX = 0; $maxY = 0
   foreach ($word in $line.Words) {
@@ -566,46 +643,61 @@ foreach ($line in $res.Lines) {
     if (($r.X + $r.Width) -gt $maxX) { $maxX = $r.X + $r.Width }
     if (($r.Y + $r.Height) -gt $maxY) { $maxY = $r.Y + $r.Height }
   }
-  $items += [pscustomobject]@{ text = $line.Text; cx = [int](($minX+$maxX)/2); cy = [int](($minY+$maxY)/2) }
+  if ($maxX -gt $minX) {
+    $null = $items.Add([pscustomobject]@{ text = $line.Text; cx = [int](($minX+$maxX)/2); cy = [int](($minY+$maxY)/2) })
+  }
 }
-$items | ConvertTo-Json -Compress
+$stream.Dispose()
+if ($items.Count -eq 0) { '[]' } else { ConvertTo-Json -InputObject @($items) -Compress }
 `, strings.ReplaceAll(tmpPNG, "'", "''"))
 
 	tctx, cancel := context.WithTimeout(ctx, 20*time.Second)
 	defer cancel()
 	cmd := exec.CommandContext(tctx, "powershell.exe", "-NoProfile", "-NonInteractive", "-ExecutionPolicy", "Bypass", "-EncodedCommand", encodePSUTF16LE(ps))
 	hideWindow(cmd)
-	out, err := cmd.CombinedOutput()
-	if err != nil {
-		return nil, fmt.Errorf("WinRT OCR failed: %w\n%s", err, string(out))
+	var stdout, stderr bytes.Buffer
+	cmd.Stdout = &stdout
+	cmd.Stderr = &stderr
+	if err := cmd.Run(); err != nil {
+		return nil, w, h, fmt.Errorf("WinRT OCR failed: %w\n%s", err, strings.TrimSpace(stderr.String()))
 	}
 
-	rawJSON := strings.TrimSpace(string(out))
-	type ocrLine struct {
-		Text string `json:"text"`
-		CX   int    `json:"cx"`
-		CY   int    `json:"cy"`
-	}
-	var lines []ocrLine
+	rawJSON := strings.TrimSpace(strings.TrimPrefix(stdout.String(), "\xef\xbb\xbf"))
+	lines := make([]desktopOCRLine, 0)
 	if strings.HasPrefix(rawJSON, "[") {
 		_ = json.Unmarshal([]byte(rawJSON), &lines)
 	} else if strings.HasPrefix(rawJSON, "{") {
-		var single ocrLine
-		if json.Unmarshal([]byte(rawJSON), &single) == nil {
+		var single desktopOCRLine
+		if json.Unmarshal([]byte(rawJSON), &single) == nil && single.Text != "" {
 			lines = append(lines, single)
 		}
 	}
 
-	if query != "" {
-		var filtered []ocrLine
+	q := strings.ToLower(strings.TrimSpace(query))
+	qCompact := strings.ReplaceAll(q, " ", "")
+	if q != "" {
+		filtered := make([]desktopOCRLine, 0)
 		for _, l := range lines {
-			if strings.Contains(strings.ToLower(l.Text), query) {
+			low := strings.ToLower(l.Text)
+			lowCompact := strings.ReplaceAll(low, " ", "")
+			if strings.Contains(low, q) || (qCompact != "" && strings.Contains(lowCompact, qCompact)) {
 				filtered = append(filtered, l)
 			}
 		}
 		lines = filtered
 	}
+	if len(lines) > 200 {
+		lines = lines[:200]
+	}
+	return lines, w, h, nil
+}
 
+func (b *Bundle) handleDesktopOCR(ctx context.Context, args map[string]any) (*mcp.ToolResult, error) {
+	query := strArg(args, "query", "")
+	lines, w, h, err := b.runDesktopOCR(ctx, query)
+	if err != nil {
+		return nil, err
+	}
 	return mcp.JSONResult(map[string]any{
 		"ok":     true,
 		"width":  w,

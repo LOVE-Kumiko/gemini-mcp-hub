@@ -2,6 +2,7 @@ package tools
 
 import (
 	"context"
+	"encoding/base64"
 	"encoding/json"
 	"errors"
 	"fmt"
@@ -15,6 +16,7 @@ import (
 	"github.com/gorilla/websocket"
 
 	"gemini-mcp-hub/internal/mcp"
+	"gemini-mcp-hub/internal/media"
 )
 
 func writeFileDirect(p string, data []byte) error { return os.WriteFile(p, data, 0o600) }
@@ -23,9 +25,9 @@ func removeFileDirect(p string)                   { _ = os.Remove(p) }
 func (b *Bundle) registerBrowserTools(s *mcp.Server) {
 	s.Register(&mcp.ToolDef{
 		Name:        "browser_control",
-		Description: "Full Browser Computer Use via Chrome DevTools Protocol (auto-launches Chrome/Edge on port 9222 if needed). Best workflow: call 'annotate' to paint [1][2][3] numbered badges over every clickable button/input and get both an annotated screenshot + element list, then call 'click_id' or 'type_id' by element ID with 100% precision! Actions: list_tabs, new_tab, navigate, back, annotate, click_id, type_id, click_selector, type_selector, scroll, get_text, eval_js, screenshot.",
+		Description: "Full Browser Computer Use via Chrome DevTools Protocol (auto-launches occlusion-proof Chrome/Edge on port 9222 if needed). Best workflows: (1) call 'annotate' to get [1][2][3] IDs + page text preview, then 'click_id' / 'type_id'; (2) pass action='steps' with up to 20 actions (navigate, wait, annotate, type_id, type_selector, click_id, click_selector, scroll, get_text, eval_js, screenshot) to execute an entire browser flow in ONE round-trip; (3) pass save_path on 'screenshot' to save PNG directly to disk with auto preview_url + visual_audit; (4) call action='close' when done to cleanly shut down the debug browser.",
 		InputSchema: schemaObj(map[string]any{
-			"action":           schemaStr("One of: list_tabs, new_tab, navigate, back, annotate, click_id, type_id, click_selector, type_selector, scroll, get_text, eval_js, screenshot"),
+			"action":           schemaStr("One of: list_tabs, new_tab, navigate, back, annotate, click_id, type_id, click_selector, type_selector, scroll, get_text, eval_js, screenshot, steps, close"),
 			"url":              schemaStr("Target URL (for navigate / new_tab)"),
 			"element_id":       schemaInt("Numeric badge ID returned by 'annotate' (for click_id / type_id)"),
 			"selector":         schemaStr("CSS selector (for click_selector / type_selector)"),
@@ -35,9 +37,17 @@ func (b *Bundle) registerBrowserTools(s *mcp.Server) {
 			"delta_y":          schemaInt("Vertical scroll pixels (positive=down, negative=up, default 600)"),
 			"expression":       schemaStr("JavaScript expression (for eval_js)"),
 			"tab_index":        schemaInt("Tab index from list_tabs (default 0)"),
+			"save_path":        schemaStr("Optional file path to save PNG screenshot directly on disk (for screenshot / screenshot_after) and auto-publish 1-click preview URL"),
+			"full_page":        schemaBool("Capture full scrollable page beyond viewport (for screenshot, default false)"),
+			"headless":         schemaBool("When auto-launching a fresh debug browser, launch in headless=new mode with zero visible window (default false)"),
 			"screenshot_after": schemaBool("Capture updated screenshot after click/type/scroll (default false)"),
+			"steps": map[string]any{
+				"type":        "array",
+				"description": "Batch macro array of up to 20 browser action objects (for action='steps'), each with 'action' (navigate, wait, annotate, click_id, click_selector, type_id, type_selector, scroll, get_text, eval_js, screenshot, back) and its params (e.g. ms for wait, save_path for screenshot).",
+				"items":       map[string]any{"type": "object"},
+			},
 		}, []string{"action"}),
-		Annotations: writeAnnot("Browser Computer Use (Set-of-Mark + CDP)"),
+		Annotations: writeAnnot("Browser Computer Use (Set-of-Mark + CDP + Batch Steps)"),
 		Handler:     b.handleBrowserControl,
 	})
 }
@@ -55,8 +65,8 @@ func findChromiumBinary() string {
 		`C:\Program Files\Google\Chrome\Application\chrome.exe`,
 		`C:\Program Files (x86)\Google\Chrome\Application\chrome.exe`,
 		filepath.Join(os.Getenv("LOCALAPPDATA"), `Google\Chrome\Application\chrome.exe`),
-		`C:\Program Files (x86)\Microsoft\Edge\Application\msedge.exe`,
 		`C:\Program Files\Microsoft\Edge\Application\msedge.exe`,
+		`C:\Program Files (x86)\Microsoft\Edge\Application\msedge.exe`,
 	}
 	for _, c := range candidates {
 		if c != "" {
@@ -92,9 +102,9 @@ func (b *Bundle) tryFetchCDPTabsOnce(ctx context.Context, base string) ([]cdpTar
 	return pages, nil
 }
 
-func (b *Bundle) fetchCDPTabs(ctx context.Context) ([]cdpTarget, error) {
+func (b *Bundle) fetchCDPTabs(ctx context.Context, headless bool) ([]cdpTarget, error) {
 	base := strings.TrimRight(b.cfgMgr.Get().ChromeDebugURL, "/")
-	if pages, err := b.tryFetchCDPTabsOnce(ctx, base); err == nil {
+	if pages, err := b.tryFetchCDPTabsOnce(ctx, base); err == nil && len(pages) > 0 {
 		return pages, nil
 	}
 
@@ -104,15 +114,31 @@ func (b *Bundle) fetchCDPTabs(ctx context.Context) ([]cdpTarget, error) {
 	}
 	profileDir := filepath.Join(b.cfgMgr.DataDir(), "browser-profile")
 	_ = os.MkdirAll(profileDir, 0o755)
-	b.log.Info("browser", "Auto-launching browser with remote debugging port 9222", map[string]any{"bin": filepath.Base(bin)})
+	b.log.Info("browser", "Auto-launching occlusion-proof browser with remote debugging port 9222", map[string]any{
+		"bin":      filepath.Base(bin),
+		"headless": headless,
+	})
 
-	cmd := exec.Command(bin,
+	launchArgs := []string{
 		"--remote-debugging-port=9222",
-		"--user-data-dir="+profileDir,
+		"--user-data-dir=" + profileDir,
 		"--no-first-run",
 		"--no-default-browser-check",
-		"about:blank",
-	)
+		"--disable-backgrounding-occluded-windows",
+		"--disable-renderer-backgrounding",
+		"--disable-background-timer-throttling",
+		"--disable-features=CalculateNativeWinOcclusion",
+		"--window-size=1280,900",
+	}
+	if headless {
+		launchArgs = append(launchArgs, "--headless=new", "--disable-gpu")
+	}
+	launchArgs = append(launchArgs, "about:blank")
+
+	cmd := exec.Command(bin, launchArgs...)
+	if headless {
+		hideWindow(cmd)
+	}
 	if err := cmd.Start(); err != nil {
 		return nil, fmt.Errorf("failed to auto-launch browser: %w", err)
 	}
@@ -123,7 +149,7 @@ func (b *Bundle) fetchCDPTabs(ctx context.Context) ([]cdpTarget, error) {
 		select {
 		case <-ctx.Done():
 			return nil, ctx.Err()
-		case <-time.After(400 * time.Millisecond):
+		case <-time.After(350 * time.Millisecond):
 		}
 		if pages, err := b.tryFetchCDPTabsOnce(ctx, base); err == nil && len(pages) > 0 {
 			return pages, nil
@@ -132,13 +158,47 @@ func (b *Bundle) fetchCDPTabs(ctx context.Context) ([]cdpTarget, error) {
 	return nil, fmt.Errorf("browser launched but DevTools port at %s did not respond in time", base)
 }
 
+func (b *Bundle) closeDebugBrowser(ctx context.Context) (string, error) {
+	base := strings.TrimRight(b.cfgMgr.Get().ChromeDebugURL, "/")
+	req, err := http.NewRequestWithContext(ctx, http.MethodGet, base+"/json/version", nil)
+	if err != nil {
+		return "", err
+	}
+	resp, err := (&http.Client{Timeout: 2 * time.Second}).Do(req)
+	if err != nil {
+		return "No debug browser is running on " + base, nil
+	}
+	defer resp.Body.Close()
+	var ver struct {
+		WebSocketDebuggerURL string `json:"webSocketDebuggerUrl"`
+	}
+	if err := json.NewDecoder(resp.Body).Decode(&ver); err != nil || ver.WebSocketDebuggerURL == "" {
+		return "", errors.New("failed to read browser WebSocket URL from /json/version")
+	}
+	sess, err := openCDPSession(ctx, ver.WebSocketDebuggerURL)
+	if err != nil {
+		return "", err
+	}
+	defer sess.close()
+	_, _ = sess.callWithTimeout("Browser.close", nil, 3*time.Second)
+	// Wait briefly until the debug port is fully released so an immediate relaunch never races with teardown
+	deadline := time.Now().Add(3 * time.Second)
+	for time.Now().Before(deadline) {
+		if _, err := b.tryFetchCDPTabsOnce(ctx, base); err != nil {
+			break
+		}
+		time.Sleep(150 * time.Millisecond)
+	}
+	return "Closed debug browser cleanly via CDP Browser.close", nil
+}
+
 type cdpSession struct {
 	conn *websocket.Conn
 	seq  int
 }
 
 func openCDPSession(ctx context.Context, wsURL string) (*cdpSession, error) {
-	tctx, cancel := context.WithTimeout(ctx, 15*time.Second)
+	tctx, cancel := context.WithTimeout(ctx, 12*time.Second)
 	defer cancel()
 	conn, _, err := websocket.DefaultDialer.DialContext(tctx, wsURL, nil)
 	if err != nil {
@@ -150,6 +210,10 @@ func openCDPSession(ctx context.Context, wsURL string) (*cdpSession, error) {
 func (c *cdpSession) close() { _ = c.conn.Close() }
 
 func (c *cdpSession) call(method string, params map[string]any) (json.RawMessage, error) {
+	return c.callWithTimeout(method, params, 12*time.Second)
+}
+
+func (c *cdpSession) callWithTimeout(method string, params map[string]any, timeout time.Duration) (json.RawMessage, error) {
 	c.seq++
 	id := c.seq
 	if params == nil {
@@ -158,7 +222,7 @@ func (c *cdpSession) call(method string, params map[string]any) (json.RawMessage
 	if err := c.conn.WriteJSON(map[string]any{"id": id, "method": method, "params": params}); err != nil {
 		return nil, err
 	}
-	_ = c.conn.SetReadDeadline(time.Now().Add(15 * time.Second))
+	_ = c.conn.SetReadDeadline(time.Now().Add(timeout))
 	for {
 		var msg struct {
 			ID     int             `json:"id"`
@@ -206,8 +270,17 @@ func (c *cdpSession) evalValue(expr string) (any, error) {
 	return wrap.Result.Value, nil
 }
 
-func (c *cdpSession) screenshotBase64() (string, error) {
-	raw, err := c.call("Page.captureScreenshot", map[string]any{"format": "png"})
+func (c *cdpSession) screenshotBase64(fullPage bool) (string, error) {
+	// Ensure tab compositor is awake even when window is backgrounded/occluded
+	_, _ = c.callWithTimeout("Page.bringToFront", nil, 1500*time.Millisecond)
+	params := map[string]any{
+		"format":      "png",
+		"fromSurface": true,
+	}
+	if fullPage {
+		params["captureBeyondViewport"] = true
+	}
+	raw, err := c.callWithTimeout("Page.captureScreenshot", params, 10*time.Second)
 	if err != nil {
 		return "", err
 	}
@@ -218,20 +291,6 @@ func (c *cdpSession) screenshotBase64() (string, error) {
 		return "", errors.New("screenshot failed")
 	}
 	return parsed.Data, nil
-}
-
-func (c *cdpSession) clickPoint(x, y float64) error {
-	for _, evType := range []string{"mouseMoved", "mousePressed", "mouseReleased"} {
-		params := map[string]any{"type": evType, "x": x, "y": y}
-		if evType != "mouseMoved" {
-			params["button"] = "left"
-			params["clickCount"] = 1
-		}
-		if _, err := c.call("Input.dispatchMouseEvent", params); err != nil {
-			return err
-		}
-	}
-	return nil
 }
 
 const annotateJS = `(() => {
@@ -295,9 +354,259 @@ const annotateJS = `(() => {
 
 const clearBadgesJS = `document.querySelectorAll('.__mcp_som_badge').forEach(e => e.remove())`
 
+// saveBrowserScreenshot saves base64 PNG to savePath (if provided), runs visual audit, and publishes preview URL.
+func (b *Bundle) saveBrowserScreenshot(ctx context.Context, shotB64, saveRaw, title string) (map[string]any, error) {
+	out := map[string]any{"ok": true}
+	if strings.TrimSpace(saveRaw) == "" {
+		return out, nil
+	}
+	savePath, err := b.guard.ResolvePath(saveRaw, true)
+	if err != nil {
+		return nil, err
+	}
+	pngBytes, err := base64.StdEncoding.DecodeString(shotB64)
+	if err != nil {
+		return nil, err
+	}
+	if err := os.MkdirAll(filepath.Dir(savePath), 0o755); err != nil {
+		return nil, err
+	}
+	if err := os.WriteFile(savePath, pngBytes, 0o644); err != nil {
+		return nil, err
+	}
+	out["saved_path"] = savePath
+	out["png_bytes"] = len(pngBytes)
+
+	if insp, err := media.InspectImage(ctx, savePath, 1400); err == nil && insp != nil {
+		out["resolution"] = fmt.Sprintf("%dx%d", insp.OrigW, insp.OrigH)
+		if insp.Audit != nil {
+			out["visual_audit"] = insp.Audit
+		}
+		cfg := b.cfgMgr.Get()
+		if rev, vErr := media.ReviewWithVisionAPI(ctx, cfg.VisionAPIKey, cfg.VisionModel, "image", insp.Base64, insp.MIME); rev != "" {
+			out["ai_vision_review"] = rev
+		} else if vErr != nil {
+			out["ai_vision_error"] = vErr.Error()
+		}
+		if b.media != nil {
+			if item, rErr := b.media.Register(savePath, title, insp.OrigW, insp.OrigH, ""); rErr == nil {
+				urls := b.media.BuildURLs(item)
+				primary := urls.PublicView
+				if primary == "" {
+					primary = urls.LocalView
+				}
+				out["preview_url"] = primary
+				out["local_preview_url"] = urls.LocalView
+				out["markdown_preview"] = fmt.Sprintf("[高清预览大图：%s](%s) · [本机打开 / 定位文件夹](%s)", item.Title, primary, urls.LocalView)
+			}
+		}
+	}
+	return out, nil
+}
+
+// execBrowserStep executes a single action on an already-open CDP session with zero 5s occluded-window stalls.
+func (b *Bundle) execBrowserStep(ctx context.Context, sess *cdpSession, tabTitle string, step map[string]any) (map[string]any, string, error) {
+	action := strings.ToLower(strArg(step, "action", ""))
+	switch action {
+	case "wait", "sleep":
+		ms := intArg(step, "ms", 400)
+		if ms < 0 {
+			ms = 0
+		}
+		if ms > 10000 {
+			ms = 10000
+		}
+		time.Sleep(time.Duration(ms) * time.Millisecond)
+		return map[string]any{"ok": true, "action": "wait", "ms": ms}, "", nil
+
+	case "navigate":
+		u := strArg(step, "url", "")
+		if u == "" {
+			return nil, "", errors.New("url is required")
+		}
+		res, err := sess.call("Page.navigate", map[string]any{"url": u})
+		if err != nil {
+			return nil, "", err
+		}
+		// Give DOM a brief moment to settle for local/fast pages when wait_ms > 0
+		if wms := intArg(step, "wait_ms", 250); wms > 0 {
+			if wms > 5000 {
+				wms = 5000
+			}
+			time.Sleep(time.Duration(wms) * time.Millisecond)
+		}
+		return map[string]any{"ok": true, "action": "navigate", "url": u, "cdp": string(res)}, "", nil
+
+	case "back":
+		if _, err := sess.evalValue("history.back(); true"); err != nil {
+			return nil, "", err
+		}
+		return map[string]any{"ok": true, "action": "back"}, "", nil
+
+	case "annotate":
+		val, err := sess.evalValue(annotateJS)
+		if err != nil {
+			return nil, "", err
+		}
+		// Best-effort annotated screenshot (never fail annotate if window compositor is slow)
+		shot, _ := sess.screenshotBase64(false)
+		_, _ = sess.evalValue(clearBadgesJS)
+		return map[string]any{"ok": true, "action": "annotate", "annotated": val}, shot, nil
+
+	case "click_id", "click_selector":
+		sel, err := resolveBrowserSelector(action, step)
+		if err != nil {
+			return nil, "", err
+		}
+		selJSON, _ := json.Marshal(sel)
+		// Perform reliable, instant, occlusion-proof DOM click with full mouse event sequence (zero 5s CDP stall!)
+		clickJS := fmt.Sprintf(`(() => {
+			const el = document.querySelector(%s);
+			if (!el) return { found: false };
+			el.scrollIntoView({ block: 'center', inline: 'center' });
+			const r = el.getBoundingClientRect();
+			const cx = r.left + r.width / 2, cy = r.top + r.height / 2;
+			el.focus?.();
+			for (const type of ['pointerdown', 'mousedown', 'pointerup', 'mouseup']) {
+				el.dispatchEvent(new MouseEvent(type, { bubbles: true, cancelable: true, clientX: cx, clientY: cy, button: 0 }));
+			}
+			el.click();
+			return { found: true, x: Math.round(cx), y: Math.round(cy), tag: el.tagName.toLowerCase() };
+		})()`, string(selJSON))
+		val, err := sess.evalValue(clickJS)
+		if err != nil {
+			return nil, "", err
+		}
+		m, _ := val.(map[string]any)
+		if m == nil || m["found"] != true {
+			return nil, "", fmt.Errorf("element not found for %s (run action='annotate' again to refresh IDs)", sel)
+		}
+		return map[string]any{"ok": true, "action": action, "selector": sel, "x": m["x"], "y": m["y"], "tag": m["tag"]}, "", nil
+
+	case "type_id", "type_selector":
+		text := strArg(step, "text", "")
+		sel, err := resolveBrowserSelector(action, step)
+		if err != nil {
+			return nil, "", err
+		}
+		clearFirst := boolArg(step, "clear", true)
+		submit := boolArg(step, "submit", false)
+		selJSON, _ := json.Marshal(sel)
+		txtJSON, _ := json.Marshal(text)
+		// Occlusion-proof React/Vue/vanilla-compatible instant input setter (zero 5s CDP dispatch stall!)
+		typeJS := fmt.Sprintf(`(() => {
+			const el = document.querySelector(%s);
+			if (!el) return { found: false };
+			el.scrollIntoView({ block: 'center', inline: 'center' });
+			el.focus();
+			const txt = %s;
+			if ('value' in el) {
+				const proto = el.tagName === 'TEXTAREA' ? HTMLTextAreaElement.prototype : HTMLInputElement.prototype;
+				const setter = Object.getOwnPropertyDescriptor(proto, 'value')?.set;
+				const nextVal = (%v ? '' : (el.value || '')) + txt;
+				if (setter) setter.call(el, nextVal);
+				else el.value = nextVal;
+				el.dispatchEvent(new Event('input', { bubbles: true }));
+				el.dispatchEvent(new Event('change', { bubbles: true }));
+			} else if (el.isContentEditable) {
+				if (%v) el.textContent = txt;
+				else el.textContent = (el.textContent || '') + txt;
+				el.dispatchEvent(new InputEvent('input', { bubbles: true, data: txt }));
+			}
+			if (%v) {
+				el.dispatchEvent(new KeyboardEvent('keydown', { key: 'Enter', code: 'Enter', keyCode: 13, bubbles: true }));
+				el.dispatchEvent(new KeyboardEvent('keyup', { key: 'Enter', code: 'Enter', keyCode: 13, bubbles: true }));
+				if (el.form && typeof el.form.requestSubmit === 'function') el.form.requestSubmit();
+			}
+			return { found: true, valueLen: ('value' in el ? String(el.value).length : (el.textContent || '').length) };
+		})()`, string(selJSON), string(txtJSON), clearFirst, clearFirst, submit)
+		val, err := sess.evalValue(typeJS)
+		if err != nil {
+			return nil, "", err
+		}
+		m, _ := val.(map[string]any)
+		if m == nil || m["found"] != true {
+			return nil, "", fmt.Errorf("input element not found for %s", sel)
+		}
+		return map[string]any{"ok": true, "action": action, "selector": sel, "chars": len([]rune(text)), "submitted": submit}, "", nil
+
+	case "scroll":
+		dy := intArg(step, "delta_y", 600)
+		val, err := sess.evalValue(fmt.Sprintf("window.scrollBy({ top: %d, behavior: 'instant' }); window.scrollY", dy))
+		if err != nil {
+			return nil, "", err
+		}
+		return map[string]any{"ok": true, "action": "scroll", "delta_y": dy, "scroll_y": val}, "", nil
+
+	case "eval_js":
+		expr := strArg(step, "expression", "")
+		if expr == "" {
+			return nil, "", errors.New("expression is required")
+		}
+		val, err := sess.evalValue(expr)
+		if err != nil {
+			return nil, "", err
+		}
+		return map[string]any{"ok": true, "action": "eval_js", "value": val}, "", nil
+
+	case "get_text":
+		val, err := sess.evalValue("document.body ? document.body.innerText : ''")
+		if err != nil {
+			return nil, "", err
+		}
+		txt := fmt.Sprint(val)
+		if len([]rune(txt)) > 8000 {
+			txt = string([]rune(txt)[:8000]) + "\n...[truncated]"
+		}
+		return map[string]any{"ok": true, "action": "get_text", "text": txt}, "", nil
+
+	case "screenshot":
+		fullPage := boolArg(step, "full_page", false)
+		shot, err := sess.screenshotBase64(fullPage)
+		if err != nil {
+			return nil, "", err
+		}
+		saveRaw := strArg(step, "save_path", "")
+		res, err := b.saveBrowserScreenshot(ctx, shot, saveRaw, tabTitle)
+		if err != nil {
+			return nil, "", err
+		}
+		res["action"] = "screenshot"
+		res["title"] = tabTitle
+		return res, shot, nil
+
+	default:
+		return nil, "", fmt.Errorf("unknown browser_control action: %s", action)
+	}
+}
+
+func resolveBrowserSelector(action string, args map[string]any) (string, error) {
+	if strings.HasSuffix(action, "_id") {
+		eid := intArg(args, "element_id", 0)
+		if eid <= 0 {
+			return "", errors.New("element_id is required (get it from action='annotate')")
+		}
+		return fmt.Sprintf(`[data-mcp-id="%d"]`, eid), nil
+	}
+	sel := strArg(args, "selector", "")
+	if sel == "" {
+		return "", errors.New("selector is required")
+	}
+	return sel, nil
+}
+
 func (b *Bundle) handleBrowserControl(ctx context.Context, args map[string]any) (*mcp.ToolResult, error) {
 	action := strings.ToLower(strArg(args, "action", "list_tabs"))
-	tabs, err := b.fetchCDPTabs(ctx)
+	if action == "close" {
+		msg, err := b.closeDebugBrowser(ctx)
+		if err != nil {
+			return nil, err
+		}
+		return mcp.JSONResult(map[string]any{"ok": true, "message": msg}), nil
+	}
+
+	headless := boolArg(args, "headless", false)
+	tabs, err := b.fetchCDPTabs(ctx, headless)
 	if err != nil {
 		return nil, err
 	}
@@ -331,180 +640,65 @@ func (b *Bundle) handleBrowserControl(ctx context.Context, args map[string]any) 
 	}
 	defer sess.close()
 
-	attachOptionalShot := func(resObj any) *mcp.ToolResult {
-		bJSON, _ := json.MarshalIndent(resObj, "", "  ")
+	// Batch macro: execute up to 20 steps over one CDP session in a single MCP round-trip!
+	if action == "steps" {
+		rawSteps, ok := args["steps"].([]any)
+		if !ok || len(rawSteps) == 0 {
+			return nil, errors.New("steps array is required for action='steps'")
+		}
+		if len(rawSteps) > 20 {
+			return nil, errors.New("maximum 20 steps allowed per browser_control call")
+		}
+		stepResults := make([]map[string]any, 0, len(rawSteps))
+		var lastShot string
+		for i, item := range rawSteps {
+			stepObj, ok := item.(map[string]any)
+			if !ok {
+				return nil, fmt.Errorf("step %d must be an object", i+1)
+			}
+			res, shot, err := b.execBrowserStep(ctx, sess, tabs[idx].Title, stepObj)
+			if err != nil {
+				stepResults = append(stepResults, map[string]any{"step": i + 1, "action": stepObj["action"], "error": err.Error()})
+				return mcp.JSONResult(map[string]any{"ok": false, "failed_step": i + 1, "results": stepResults}), nil
+			}
+			res["step"] = i + 1
+			stepResults = append(stepResults, res)
+			if shot != "" {
+				lastShot = shot
+			}
+		}
+		bJSON, _ := json.MarshalIndent(map[string]any{"ok": true, "completed_steps": len(stepResults), "results": stepResults}, "", "  ")
 		items := []mcp.ContentItem{{Type: "text", Text: string(bJSON)}}
-		if boolArg(args, "screenshot_after", false) {
-			time.Sleep(350 * time.Millisecond)
-			if shot, err := sess.screenshotBase64(); err == nil {
-				items = append(items, mcp.ContentItem{Type: "image", Data: shot, MimeType: "image/png"})
-			}
+		if lastShot != "" {
+			items = append(items, mcp.ContentItem{Type: "image", Data: lastShot, MimeType: "image/png"})
 		}
-		return &mcp.ToolResult{Content: items}
+		return &mcp.ToolResult{Content: items}, nil
 	}
 
-	switch action {
-	case "navigate":
-		u := strArg(args, "url", "")
-		if u == "" {
-			return nil, errors.New("url is required")
-		}
-		res, err := sess.call("Page.navigate", map[string]any{"url": u})
-		if err != nil {
-			return nil, err
-		}
-		return attachOptionalShot(map[string]any{"ok": true, "url": u, "cdp": string(res)}), nil
-
-	case "back":
-		_, err := sess.evalValue("history.back(); true")
-		if err != nil {
-			return nil, err
-		}
-		return attachOptionalShot(map[string]any{"ok": true, "action": "back"}), nil
-
-	case "annotate":
-		val, err := sess.evalValue(annotateJS)
-		if err != nil {
-			return nil, err
-		}
-		shot, shotErr := sess.screenshotBase64()
-		_, _ = sess.evalValue(clearBadgesJS)
-		if shotErr != nil {
-			return nil, shotErr
-		}
-		bJSON, _ := json.MarshalIndent(val, "", "  ")
-		return &mcp.ToolResult{
-			Content: []mcp.ContentItem{
-				{Type: "text", Text: "Annotated interactive elements (use click_id / type_id with these IDs):\n" + string(bJSON)},
-				{Type: "image", Data: shot, MimeType: "image/png"},
-			},
-		}, nil
-
-	case "click_id", "click_selector":
-		var sel string
-		if action == "click_id" {
-			eid := intArg(args, "element_id", 0)
-			if eid <= 0 {
-				return nil, errors.New("element_id is required (get it from action='annotate')")
-			}
-			sel = fmt.Sprintf(`[data-mcp-id="%d"]`, eid)
-		} else {
-			sel = strArg(args, "selector", "")
-			if sel == "" {
-				return nil, errors.New("selector is required")
-			}
-		}
-		selJSON, _ := json.Marshal(sel)
-		locateJS := fmt.Sprintf(`(() => {
-			const el = document.querySelector(%s);
-			if (!el) return { found: false };
-			el.scrollIntoView({ block: 'center', inline: 'center' });
-			const r = el.getBoundingClientRect();
-			return { found: true, x: r.left + r.width / 2, y: r.top + r.height / 2, tag: el.tagName.toLowerCase() };
-		})()`, string(selJSON))
-		val, err := sess.evalValue(locateJS)
-		if err != nil {
-			return nil, err
-		}
-		m, _ := val.(map[string]any)
-		if m == nil || m["found"] != true {
-			return nil, fmt.Errorf("element not found for %s (run action='annotate' again to refresh IDs)", sel)
-		}
-		x, _ := m["x"].(float64)
-		y, _ := m["y"].(float64)
-		if err := sess.clickPoint(x, y); err != nil {
-			return nil, err
-		}
-		return attachOptionalShot(map[string]any{"ok": true, "action": action, "selector": sel, "x": int(x), "y": int(y)}), nil
-
-	case "type_id", "type_selector":
-		text := strArg(args, "text", "")
-		var sel string
-		if action == "type_id" {
-			eid := intArg(args, "element_id", 0)
-			if eid <= 0 {
-				return nil, errors.New("element_id is required")
-			}
-			sel = fmt.Sprintf(`[data-mcp-id="%d"]`, eid)
-		} else {
-			sel = strArg(args, "selector", "")
-			if sel == "" {
-				return nil, errors.New("selector is required")
-			}
-		}
-		clearFirst := boolArg(args, "clear", true)
-		selJSON, _ := json.Marshal(sel)
-		focusJS := fmt.Sprintf(`(() => {
-			const el = document.querySelector(%s);
-			if (!el) return { found: false };
-			el.scrollIntoView({ block: 'center', inline: 'center' });
-			el.focus();
-			if (%v) {
-				if ('value' in el) { el.value = ''; el.dispatchEvent(new Event('input', { bubbles: true })); }
-				else if (el.isContentEditable) { el.textContent = ''; }
-			}
-			const r = el.getBoundingClientRect();
-			return { found: true, x: r.left + r.width / 2, y: r.top + r.height / 2 };
-		})()`, string(selJSON), clearFirst)
-		val, err := sess.evalValue(focusJS)
-		if err != nil {
-			return nil, err
-		}
-		m, _ := val.(map[string]any)
-		if m == nil || m["found"] != true {
-			return nil, fmt.Errorf("input element not found for %s", sel)
-		}
-		x, _ := m["x"].(float64)
-		y, _ := m["y"].(float64)
-		_ = sess.clickPoint(x, y)
-		if _, err := sess.call("Input.insertText", map[string]any{"text": text}); err != nil {
-			return nil, err
-		}
-		if boolArg(args, "submit", false) {
-			_, _ = sess.call("Input.dispatchKeyEvent", map[string]any{"type": "keyDown", "key": "Enter", "code": "Enter", "windowsVirtualKeyCode": 13})
-			_, _ = sess.call("Input.dispatchKeyEvent", map[string]any{"type": "keyUp", "key": "Enter", "code": "Enter", "windowsVirtualKeyCode": 13})
-		}
-		return attachOptionalShot(map[string]any{"ok": true, "action": action, "chars": len([]rune(text)), "submitted": boolArg(args, "submit", false)}), nil
-
-	case "scroll":
-		dy := intArg(args, "delta_y", 600)
-		_, err := sess.evalValue(fmt.Sprintf("window.scrollBy({ top: %d, behavior: 'instant' }); window.scrollY", dy))
-		if err != nil {
-			return nil, err
-		}
-		return attachOptionalShot(map[string]any{"ok": true, "action": "scroll", "delta_y": dy}), nil
-
-	case "eval_js":
-		expr := strArg(args, "expression", "")
-		if expr == "" {
-			return nil, errors.New("expression is required")
-		}
-		val, err := sess.evalValue(expr)
-		if err != nil {
-			return nil, err
-		}
-		return mcp.JSONResult(map[string]any{"ok": true, "value": val}), nil
-
-	case "get_text":
-		val, err := sess.evalValue("document.body ? document.body.innerText : ''")
-		if err != nil {
-			return nil, err
-		}
-		return mcp.TextResult(fmt.Sprint(val)), nil
-
-	case "screenshot":
-		shot, err := sess.screenshotBase64()
-		if err != nil {
-			return nil, err
-		}
-		return &mcp.ToolResult{
-			Content: []mcp.ContentItem{
-				{Type: "text", Text: "Captured browser tab screenshot: " + tabs[idx].Title},
-				{Type: "image", Data: shot, MimeType: "image/png"},
-			},
-		}, nil
-
-	default:
-		return nil, fmt.Errorf("unknown browser_control action: %s", action)
+	res, shot, err := b.execBrowserStep(ctx, sess, tabs[idx].Title, args)
+	if err != nil {
+		return nil, err
 	}
+	if boolArg(args, "screenshot_after", false) && shot == "" {
+		time.Sleep(250 * time.Millisecond)
+		if s2, sErr := sess.screenshotBase64(boolArg(args, "full_page", false)); sErr == nil {
+			shot = s2
+			if saveRaw := strArg(args, "save_path", ""); saveRaw != "" {
+				if saved, err := b.saveBrowserScreenshot(ctx, shot, saveRaw, tabs[idx].Title); err == nil {
+					for k, v := range saved {
+						if k != "ok" {
+							res[k] = v
+						}
+					}
+				}
+			}
+		}
+	}
+
+	bJSON, _ := json.MarshalIndent(res, "", "  ")
+	items := []mcp.ContentItem{{Type: "text", Text: string(bJSON)}}
+	if shot != "" {
+		items = append(items, mcp.ContentItem{Type: "image", Data: shot, MimeType: "image/png"})
+	}
+	return &mcp.ToolResult{Content: items}, nil
 }

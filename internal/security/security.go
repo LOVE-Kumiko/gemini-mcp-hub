@@ -81,6 +81,9 @@ func (g *Guard) RedactOutput(s string) string {
 	if cfg.RelayAdminToken != "" {
 		out = strings.ReplaceAll(out, cfg.RelayAdminToken, "[REDACTED_RELAY_TOKEN]")
 	}
+	if cfg.VisionAPIKey != "" {
+		out = strings.ReplaceAll(out, cfg.VisionAPIKey, "[REDACTED_VISION_KEY]")
+	}
 	if len(cfg.SecretPath) > 8 {
 		out = strings.ReplaceAll(out, cfg.SecretPath, "/mcp-****")
 	}

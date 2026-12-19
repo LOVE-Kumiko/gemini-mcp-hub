@@ -619,6 +619,10 @@
           <button class="btn primary" id="btnSaveRelay" onclick="saveRelay()">② 保存并立即连接</button>
         </div>
         <div id="relayHint" style="margin-top:8px;font-size:12.5px;color:var(--ink-2);display:none"></div>
+        <div style="margin-top:14px;padding-top:12px;border-top:1px dashed var(--border);display:grid;grid-template-columns:1fr auto;gap:10px;align-items:center">
+          <input class="input" id="visionKeyInput" type="password" placeholder="（可选）Google AI Studio API Key — 填入后视觉自检可附加多模态 AI 审美评价（留空清空）" />
+          <button class="btn sm" onclick="saveVisionKey()">保存视觉 Key</button>
+        </div>
       </div>
 
       <div class="bento-4">
@@ -1254,6 +1258,20 @@ async function saveRelay() {
     btn.disabled = false;
     btn.textContent = '② 保存并立即连接';
   }
+}
+
+async function saveVisionKey() {
+  const inp = document.getElementById('visionKeyInput');
+  const key = (inp ? inp.value : '').trim();
+  const r = await fetch('/api/vision', {
+    method: 'POST',
+    headers: {'Content-Type':'application/json'},
+    body: JSON.stringify({ visionApiKey: key })
+  });
+  if (!r.ok) { toast('保存失败：' + await r.text(), true); return; }
+  if (inp) inp.value = '';
+  toast(key ? '已启用多模态 AI 视觉代看（仅存于本机 config.json）' : '已清除视觉 API Key（恢复纯离线像素+OCR审计）');
+  loadStatus();
 }
 
 async function toggleAutostart() {

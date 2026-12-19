@@ -80,8 +80,8 @@ flowchart LR
 | **连招与记忆 (4)** | `project_bootstrap` `run_pipeline` `edit_and_verify` `local_memory` | 1 步摸清项目；1 次往返本机零延迟连跑 10 步；改码后自动跑测试、失败自动回滚；跨对话持久记忆 |
 | **Git (2)** | `git_inspect` `git_action` | 非交互式安全查看状态/Diff/日志与提交、切分支、推送 |
 | **终端与系统 (6)** | `run_shell` `job_status` `terminal_session` `run_script` `system_inspect` `manage_process` | 25s 自动转静默后台防云端超时；全链路 UTF-8（自动注入 `PYTHONUTF8=1`）；持久有状态 PowerShell 会话 |
-| **桌面 Computer Use (5)** | `desktop_list_windows` `desktop_screenshot` `desktop_ocr_find` `desktop_input` `desktop_clipboard` | 原生 Win32 毫秒级窗口/键鼠/拖拽/多步连招；截屏自动叠加**真实像素坐标网格**；离线 WinRT OCR 直接返回文字坐标 |
-| **浏览器 Computer Use (1)** | `browser_control` | 纯 Go Chrome DevTools Protocol，自动拉起独立调试版 Chrome/Edge；内置 **Set-of-Mark `[1][2][3]` 元素编号标注** + `click_id` / `type_id` + 页面正文预览 |
+| **桌面 Computer Use (5)** | `desktop_list_windows` `desktop_screenshot` `desktop_ocr_find` `desktop_input` `desktop_clipboard` | 原生 Win32 毫秒级窗口/键鼠/拖拽/20 步连招；截屏支持坐标网格、直接落盘预览与附带 OCR；离线 UTF-8 WinRT OCR 精准返回屏幕文字坐标 |
+| **浏览器 Computer Use (1)** | `browser_control` | 纯 Go CDP 反节流极速操控（无后台 5 秒卡顿）；支持 **Set-of-Mark `[1][2][3]`**、单次最多 **20 步 `steps` 批量连招**、`screenshot(save_path)` 直存审计与 `close` 零残留关闭 |
 | **派活与排障 (2)** | `dispatch_antigravity` `hub_logs` | 可选把大型工程异步派发给本机 CLI 代理后台执行；随时查询带 `req_id` 与耗时的结构化运行日志 |
 
 ---

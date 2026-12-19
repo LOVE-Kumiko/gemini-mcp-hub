@@ -20,9 +20,9 @@
    - `run_shell` / `run_script` 默认等 25 秒，超时自动转入静默后台并返回 `job_id`；长耗时任务用 `job_status(job_id, wait_sec=20)` 平滑等待，不要手写 `Start-Sleep` 轮询；
    - 能通过 CLI、脚本、COM/API 静默完成的事优先静默执行，尽量不抢占用户键鼠；
    - `.ps1` 脚本直接写中文即可（`write_file` 自动添加 UTF-8 BOM）。
-6. **Computer Use（桌面 & 浏览器）**：
-   - **网页操控**：先 `browser_control(action="navigate")`，再调 `browser_control(action="annotate")` 拿到 `[1][2][3]` 编号与页面正文预览，直接用 `click_id` / `type_id` 精准操作；
-   - **桌面操控**：先用 `desktop_screenshot(grid=true)`（真实屏幕像素坐标网格）或 `desktop_ocr_find` 拿到 `(cx, cy)` 坐标，连续动作合并进 `desktop_input(steps=[...], screenshot_after=true)` 一次完成。
+6. **Computer Use（桌面 & 浏览器，极速零残留）**：
+   - **网页操控**：多步流程优先合并进 **`browser_control(action="steps", steps=[...])`** 一次跑完（支持 `navigate`、`wait`、`annotate`、`type_id`/`type_selector`、`click_id`/`click_selector`、`scroll`、`get_text`、`screenshot`）；需要存截图直接传 `save_path`（自动落盘、做视觉审计并生成预览链接，不要再手动拉 headless Chrome）；任务完成后务必调用 **`browser_control(action="close")`** 优雅关闭调试浏览器，不留僵尸窗口；
+   - **桌面操控**：用 `desktop_ocr_find` 或 `desktop_screenshot(include_ocr=true, save_path=...)` 拿真实屏幕 `(cx, cy)` 坐标和文字，连续动作合并进 `desktop_input(steps=[...], screenshot_after=true)` 一次完成。
 7. **视觉自检 & 一键预览（图片/视频/网页/PDF 必做！）**：
    - 凡是生成、编辑或导出**本地图片、视频、图表、PDF、HTML 页面**后，**必须调用 `preview_media(path=...)`**（视频会自动抽取多帧时间轴分镜图返回给你看）：
      - 先用你的视觉能力**逐项自检**：是否存在重影/叠化鬼影、裁切溢出、字幕遮挡、样式割裂、或意外露出用户真实本机路径/私人文件；发现瑕疵先修好再交付，绝不靠打印尺寸/亮度“盲检”交差！

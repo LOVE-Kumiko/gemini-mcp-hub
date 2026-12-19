@@ -27,12 +27,14 @@ func (b *Bundle) registerGitTools(s *mcp.Server) {
 
 	s.Register(&mcp.ToolDef{
 		Name:        "git_action",
-		Description: "Safe non-interactive Git write operations: add, commit, checkout, branch, stash, pull, push.",
+		Description: "Safe non-interactive Git write operations: init, add, commit, checkout, branch, stash, pull, push. Automatically handles missing local Git author identity on fresh repos if needed.",
 		InputSchema: schemaObj(map[string]any{
-			"action":  schemaStr("One of: add, commit, checkout, branch, stash, pull, push"),
-			"cwd":     schemaStr("Repository directory (defaults to workspace)"),
-			"message": schemaStr("Commit message (for commit)"),
-			"target":  schemaStr("File/path/branch/remote target"),
+			"action":       schemaStr("One of: init, add, commit, checkout, branch, stash, pull, push"),
+			"cwd":          schemaStr("Repository directory (defaults to workspace)"),
+			"message":      schemaStr("Commit message (for commit)"),
+			"target":       schemaStr("File/path/branch/remote target"),
+			"author_name":  schemaStr("Optional git user.name override for commit"),
+			"author_email": schemaStr("Optional git user.email override for commit"),
 		}, []string{"action"}),
 		Annotations: writeAnnot("Run Git action"),
 		Handler:     b.handleGitAction,
@@ -113,6 +115,8 @@ func (b *Bundle) handleGitAction(ctx context.Context, args map[string]any) (*mcp
 
 	var gitArgs []string
 	switch action {
+	case "init":
+		gitArgs = []string{"init"}
 	case "add":
 		if target == "" {
 			target = "."
@@ -122,7 +126,25 @@ func (b *Bundle) handleGitAction(ctx context.Context, args map[string]any) (*mcp
 		if message == "" {
 			return nil, fmt.Errorf("commit message is required")
 		}
-		gitArgs = []string{"commit", "-m", message}
+		authorName := strings.TrimSpace(strArg(args, "author_name", ""))
+		authorEmail := strings.TrimSpace(strArg(args, "author_email", ""))
+		if authorName == "" {
+			if curName, err := b.runGit(ctx, cwd, "config", "user.name"); err != nil || strings.TrimSpace(curName) == "" {
+				authorName = "Local Developer"
+			}
+		}
+		if authorEmail == "" {
+			if curEmail, err := b.runGit(ctx, cwd, "config", "user.email"); err != nil || strings.TrimSpace(curEmail) == "" {
+				authorEmail = "dev@localhost"
+			}
+		}
+		if authorName != "" {
+			gitArgs = append(gitArgs, "-c", "user.name="+authorName)
+		}
+		if authorEmail != "" {
+			gitArgs = append(gitArgs, "-c", "user.email="+authorEmail)
+		}
+		gitArgs = append(gitArgs, "commit", "-m", message)
 	case "checkout":
 		if target == "" {
 			return nil, fmt.Errorf("target branch is required")

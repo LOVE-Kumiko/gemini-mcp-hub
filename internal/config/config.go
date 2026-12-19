@@ -26,6 +26,8 @@ type Config struct {
 	AgyPath             string   `json:"agyPath"`
 	AgyDefaultModel     string   `json:"agyDefaultModel"`
 	ChromeDebugURL      string   `json:"chromeDebugUrl"`
+	VisionAPIKey        string   `json:"visionApiKey,omitempty"`
+	VisionModel         string   `json:"visionModel,omitempty"`
 	LogDir              string   `json:"logDir"`
 	LogLevel            string   `json:"logLevel"`
 	LogMaxSizeMB        int      `json:"logMaxSizeMB"`
@@ -74,6 +76,8 @@ func DefaultConfig(baseDir string) *Config {
 		AgyPath:             filepath.Join(localAppData, "agy", "bin", "agy.exe"),
 		AgyDefaultModel:     "",
 		ChromeDebugURL:      "http://127.0.0.1:9222",
+		VisionAPIKey:        "",
+		VisionModel:         "gemini-2.5-flash",
 		LogDir:              filepath.Join(baseDir, "logs"),
 		LogLevel:            "info",
 		LogMaxSizeMB:        5,
@@ -146,6 +150,9 @@ func normalize(cfg *Config, baseDir string) {
 	}
 	if cfg.ChromeDebugURL == "" {
 		cfg.ChromeDebugURL = "http://127.0.0.1:9222"
+	}
+	if cfg.VisionModel == "" {
+		cfg.VisionModel = "gemini-2.5-flash"
 	}
 	cfg.RelayBaseURL = strings.TrimRight(strings.TrimSpace(cfg.RelayBaseURL), "/")
 }
