@@ -8,7 +8,7 @@
 
 *~8.7 MB single `.exe` · < 2 MB idle RAM · Free permanent Cloudflare Workers WebSocket tunnel · 29 native tools · Windows System Tray + Local Mission Control UI*
 
-[简体中文](./README.md) · [Recommended Gemini Skill Prompt](./docs/SKILL-PROMPT.md) · [Cloudflare Worker Relay](./cf-worker/worker.js)
+[简体中文](./README.md) | **English** · [Recommended Gemini Skill Prompt](./docs/SKILL-PROMPT.md) · [Cloudflare Worker Relay](./cf-worker/worker.js)
 
 </div>
 
@@ -25,6 +25,21 @@
   - **Desktop & Browser Computer Use (6)**: Native Win32 `desktop_list_windows` (~1 ms), `desktop_screenshot` with **true-screen-pixel coordinate ruler grid**, offline WinRT `desktop_ocr_find`, `desktop_input` (click/drag/hotkey/Unicode typing + up to 20-step GUI macros with `screenshot_after`), `desktop_clipboard`, and pure-Go CDP `browser_control` with **Set-of-Mark `[1][2][3]` element annotation** + `click_id` / `type_id` + page text preview.
   - **Git & Diagnostics (4)**: `git_inspect`, `git_action`, optional local CLI dispatcher, and `hub_logs`.
 - **Windows System Tray + Loopback Mission Control (`http://127.0.0.1:28791`)**: Live tunnel status, per-tool latency leaderboard, dual-format rotating logs (`5 MB × 5`), live directory whitelist editor, 1-click checkpoint rollback, instant Read-Only / Disable-Shell kill switches, and 2-click secret URL rotation.
+
+---
+
+## Architecture
+
+```mermaid
+flowchart LR
+  G["Gemini Web / Desktop / Mobile"] -- "HTTPS MCP (Streamable HTTP POST)" --> CF["Cloudflare Workers + SQLite Durable Object<br/>Permanent *.workers.dev"]
+  CF <-- "Persistent WSS Tunnel (15s ping / instant wake reconnect)" --> HUB["gemini-mcp-hub.exe (Single Native Go Process)<br/>127.0.0.1:28790"]
+  HUB --> T1["Files / Parallel Search / Checkpoints & Git"]
+  HUB --> T2["Auto-Background Shell / Persistent Terminal / Scripts"]
+  HUB --> T3["Win32 Coordinate-Grid Screenshot / OCR / GUI Macros"]
+  HUB --> T4["Chrome/Edge CDP Set-of-Mark"]
+  HUB --> UI["Loopback Dashboard 127.0.0.1:28791<br/>+ Windows System Tray"]
+```
 
 ---
 
@@ -60,6 +75,24 @@ go build -trimpath -ldflags="-s -w" -o gemini-mcp-hub.exe ./cmd/mcp-hub
 2. Click the system tray icon (or visit `http://127.0.0.1:28791`), click **Copy Endpoint**, and paste it into Gemini (leave OAuth Client ID & Secret blank).
 3. Open `Gemini MCP Hub` in Connected Apps and set all tools to **Allow**.
 4. Optionally create an ASCII-named Gemini Skill (e.g. `local-dev-agent`) using [docs/SKILL-PROMPT.md](./docs/SKILL-PROMPT.md).
+
+---
+
+## Security Model
+
+- **Strict Directory Whitelist**: Blocks paths outside `allowedRoots`, symlink escapes, UNC/device prefixes (`\\?\`), and NTFS Alternate Data Streams (`::$DATA`).
+- **Sensitive Path Protection & Secret Shield**: Hard-blocks `.ssh`, `.aws`, `.gnupg`, browser credential databases, and `config.json`; automatically redacts common API keys, tokens, and private keys in tool outputs and logs.
+- **Loopback-Only Dashboard**: `:28791` binds strictly to `127.0.0.1` with `Host` validation and is never exposed through the tunnel. Includes instant Read-Only Mode, Disable Shell, and 2-click Secret URL Rotation.
+
+---
+
+## Common CLI Commands
+
+```powershell
+.\gemini-mcp-hub.exe doctor   # Verify local MCP & remote Cloudflare tunnel health
+.\gemini-mcp-hub.exe logs     # View the latest 50 runtime log entries
+.\gemini-mcp-hub.exe version  # Print binary version
+```
 
 ## License
 

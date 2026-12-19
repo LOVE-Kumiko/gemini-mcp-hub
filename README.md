@@ -8,7 +8,7 @@
 
 *仅 **~8.7 MB** 单文件可执行程序 · 待机内存 **< 2 MB** · 内置免费永久 Cloudflare Workers WebSocket 隧道 · 29 个原生本地工具 · Windows 系统托盘 + 实时日志控制台*
 
-[English](./README_EN.md) · [Gemini 技能指令模板](./docs/SKILL-PROMPT.md) · [Cloudflare 永久隧道源码](./cf-worker/worker.js)
+**简体中文** | [English](./README_EN.md) · [Gemini 技能指令模板](./docs/SKILL-PROMPT.md) · [Cloudflare 永久隧道源码](./cf-worker/worker.js)
 
 </div>
 
