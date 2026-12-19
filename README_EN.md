@@ -12,7 +12,7 @@
 
 <p>
   <strong>~8.7 MB</strong> single <code>.exe</code> · <strong>&lt; 2 MB</strong> idle RAM · Free permanent Cloudflare Workers tunnel<br/>
-  29 native local tools · Windows System Tray + Local Mission Control UI
+  30 native local tools · Visual image/video self-check & 1-click preview · Windows System Tray + Local Mission Control UI
 </p>
 
 <p>
@@ -43,8 +43,9 @@
 
 - **Ultra-Lightweight Native Go Single Binary (~8.7 MB)**: No Node.js, no Python runtime, no Docker, no `cloudflared` binary required. Runs as **1 process** using **< 2 MB idle RAM** (~5–6 MB active).
 - **Free Permanent HTTPS URL (Zero Custom Domain Needed)**: Ships with a tiny Cloudflare Workers + SQLite Durable Object WebSocket relay (`cf-worker/`) that runs on the Cloudflare Free Plan and gives you a **permanent `*.workers.dev` URL** that never changes across reboots, with 15s keepalive ping for instant wake-from-sleep reconnect.
-- **29 Native High-Impact Tools**:
-  - **Files & Multi-Core Search (9)**: `list_dir`, `read_file`, `batch_read` (up to 10 files/call), `code_outline` (pure-Go symbol extractor), `write_file` (auto UTF-8 BOM for `.ps1`), `edit_file`, `find_files`, parallel `grep_search`, and `fs_manage` with automatic rollback checkpoints.
+- **30 Native High-Impact Tools**:
+  - **Files & Multi-Core Search (9)**: `list_dir`, `read_file` (automatically inspects local images & video storyboards too), `batch_read` (up to 10 files/call), `code_outline` (pure-Go symbol extractor), `write_file` (auto UTF-8 BOM for `.ps1`), `edit_file`, `find_files`, parallel `grep_search`, and `fs_manage` with automatic rollback checkpoints.
+  - **Visual Self-Check & 1-Click Media Preview (1)**: `preview_media` visually inspects local images or extracts a timestamped multi-frame storyboard contact sheet from local videos so Gemini actually *sees* its own output before replying — AND publishes a 128-bit token-gated Preview Page (`/v/<token>`, supporting HTTP Range MP4 streaming, lightbox zoom, and 1-click Explorer reveal on PC) so you can view images or play videos directly from Gemini's answer in one click!
   - **Agentic Boosters (4)**: `project_bootstrap` (1-shot project tree + Git + manifests + memory), `run_pipeline` (up to 10 local steps in 1 round-trip), `edit_and_verify` (auto-rollback on test failure), and `local_memory` (persistent cross-chat `MEMORY.md`).
   - **Auto-Backgrounding Execution (6)**: `run_shell` & `run_script` finish synchronously if under 25s and **automatically background after 25s** returning a `job_id` so long builds never hit cloud 60s HTTP timeouts (`job_status` waits/tracks cleanly). Also includes persistent UTF-8 `terminal_session`, `system_inspect`, and `manage_process`.
   - **Desktop & Browser Computer Use (6)**: Native Win32 `desktop_list_windows` (~1 ms), `desktop_screenshot` with **true-screen-pixel coordinate ruler grid**, offline WinRT `desktop_ocr_find`, `desktop_input` (click/drag/hotkey/Unicode typing + up to 20-step GUI macros with `screenshot_after`), `desktop_clipboard`, and pure-Go CDP `browser_control` with **Set-of-Mark `[1][2][3]` element annotation** + `click_id` / `type_id` + page text preview.

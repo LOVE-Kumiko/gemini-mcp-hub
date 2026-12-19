@@ -18,6 +18,7 @@ import (
 	"gemini-mcp-hub/internal/config"
 	"gemini-mcp-hub/internal/logger"
 	"gemini-mcp-hub/internal/mcp"
+	"gemini-mcp-hub/internal/media"
 	"gemini-mcp-hub/internal/security"
 	"gemini-mcp-hub/internal/tunnel"
 )
@@ -34,17 +35,19 @@ type Server struct {
 	guard       *security.Guard
 	mcpSrv      *mcp.Server
 	tun         *tunnel.Client
+	media       *media.Store
 	startTime   time.Time
 	autostartOn atomic.Bool
 }
 
-func New(cfgMgr *config.Manager, log *logger.Logger, guard *security.Guard, mcpSrv *mcp.Server, tun *tunnel.Client) *Server {
+func New(cfgMgr *config.Manager, log *logger.Logger, guard *security.Guard, mcpSrv *mcp.Server, tun *tunnel.Client, mediaStore *media.Store) *Server {
 	s := &Server{
 		cfgMgr:    cfgMgr,
 		log:       log,
 		guard:     guard,
 		mcpSrv:    mcpSrv,
 		tun:       tun,
+		media:     mediaStore,
 		startTime: time.Now(),
 	}
 	go func() {
@@ -70,6 +73,12 @@ func (a *Server) Handler() http.Handler {
 	mux.HandleFunc("/api/endpoint", a.handleEndpoint)
 	mux.HandleFunc("/api/relay", a.handleRelay)
 	mux.HandleFunc("/api/autostart", a.handleAutostart)
+	mux.HandleFunc("/api/media", a.handleMediaList)
+	mux.HandleFunc("/api/media/open", a.handleMediaOpen)
+	mux.HandleFunc("/api/media/delete", a.handleMediaDelete)
+	if a.media != nil {
+		mux.Handle("/v/", a.media)
+	}
 
 	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		host := strings.Split(r.Host, ":")[0]
@@ -86,15 +95,20 @@ func (a *Server) handleStatus(w http.ResponseWriter, _ *http.Request) {
 	runtime.ReadMemStats(&mem)
 	cfg := a.cfgMgr.Get()
 	textPath, jsonlPath := a.log.LogFiles()
+	mediaCount := 0
+	if a.media != nil {
+		mediaCount = len(a.media.List(100))
+	}
 	writeJSON(w, map[string]any{
-		"ok":           true,
-		"version":      mcp.ServerVersion,
-		"pid":          os.Getpid(),
-		"uptimeSec":    int64(time.Since(a.startTime).Seconds()),
-		"memAllocMB":   float64(mem.Alloc) / (1024 * 1024),
-		"memSysMB":     float64(mem.Sys) / (1024 * 1024),
-		"goroutines":   runtime.NumGoroutine(),
+		"ok":              true,
+		"version":         mcp.ServerVersion,
+		"pid":             os.Getpid(),
+		"uptimeSec":       int64(time.Since(a.startTime).Seconds()),
+		"memAllocMB":      float64(mem.Alloc) / (1024 * 1024),
+		"memSysMB":        float64(mem.Sys) / (1024 * 1024),
+		"goroutines":      runtime.NumGoroutine(),
 		"toolCount":       a.mcpSrv.ToolCount(),
+		"mediaCount":      mediaCount,
 		"endpoint":        cfg.MaskedEndpointURL(),
 		"relayConfigured": cfg.RelayBaseURL != "" && cfg.RelayAdminToken != "",
 		"relayBaseUrl":    cfg.RelayBaseURL,
@@ -437,4 +451,75 @@ func (a *Server) handleAutostart(w http.ResponseWriter, r *http.Request) {
 	a.autostartOn.Store(body.Enabled)
 	a.log.Info("admin", "Updated Windows autostart task via Admin UI", map[string]any{"enabled": body.Enabled})
 	writeJSON(w, map[string]any{"ok": true, "enabled": body.Enabled})
+}
+
+func (a *Server) handleMediaList(w http.ResponseWriter, _ *http.Request) {
+	if a.media == nil {
+		writeJSON(w, map[string]any{"items": []any{}})
+		return
+	}
+	items := a.media.List(80)
+	type row struct {
+		*media.Item
+		URLs media.URLs `json:"urls"`
+	}
+	out := make([]row, 0, len(items))
+	for _, it := range items {
+		out = append(out, row{Item: it, URLs: a.media.BuildURLs(it)})
+	}
+	writeJSON(w, map[string]any{"items": out})
+}
+
+func (a *Server) handleMediaOpen(w http.ResponseWriter, r *http.Request) {
+	if r.Method != http.MethodPost {
+		http.Error(w, "POST required", http.StatusMethodNotAllowed)
+		return
+	}
+	if a.media == nil {
+		http.Error(w, "media store unavailable", http.StatusServiceUnavailable)
+		return
+	}
+	var body struct {
+		Token  string `json:"token"`
+		Reveal bool   `json:"reveal"`
+	}
+	if err := json.NewDecoder(r.Body).Decode(&body); err != nil {
+		http.Error(w, err.Error(), http.StatusBadRequest)
+		return
+	}
+	it, ok := a.media.Get(body.Token)
+	if !ok {
+		http.Error(w, "media item not found or expired", http.StatusNotFound)
+		return
+	}
+	resolved, err := a.guard.ResolvePath(it.Path, false)
+	if err != nil {
+		http.Error(w, err.Error(), http.StatusForbidden)
+		return
+	}
+	if err := media.OpenLocalFile(resolved, body.Reveal); err != nil {
+		http.Error(w, err.Error(), http.StatusInternalServerError)
+		return
+	}
+	writeJSON(w, map[string]any{"ok": true})
+}
+
+func (a *Server) handleMediaDelete(w http.ResponseWriter, r *http.Request) {
+	if r.Method != http.MethodPost {
+		http.Error(w, "POST required", http.StatusMethodNotAllowed)
+		return
+	}
+	if a.media == nil {
+		http.Error(w, "media store unavailable", http.StatusServiceUnavailable)
+		return
+	}
+	var body struct {
+		Token string `json:"token"`
+	}
+	if err := json.NewDecoder(r.Body).Decode(&body); err != nil {
+		http.Error(w, err.Error(), http.StatusBadRequest)
+		return
+	}
+	a.media.Delete(body.Token)
+	writeJSON(w, map[string]any{"ok": true})
 }

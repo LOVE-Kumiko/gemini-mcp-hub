@@ -17,6 +17,7 @@ import (
 	"unicode/utf8"
 
 	"gemini-mcp-hub/internal/mcp"
+	"gemini-mcp-hub/internal/media"
 )
 
 var skipDirs = map[string]bool{
@@ -39,13 +40,13 @@ func (b *Bundle) registerFileTools(s *mcp.Server) {
 
 	s.Register(&mcp.ToolDef{
 		Name:        "read_file",
-		Description: "Read a text file with line numbers. Supports start_line and end_line for large files.",
+		Description: "Read a text file with line numbers (supports start_line and end_line), OR automatically inspect a local image/video visually and return a clickable preview URL.",
 		InputSchema: schemaObj(map[string]any{
-			"path":       schemaStr("File path to read"),
-			"start_line": schemaInt("1-based start line (optional)"),
-			"end_line":   schemaInt("1-based inclusive end line (optional)"),
+			"path":       schemaStr("File path to read, or local image/video path to visually inspect"),
+			"start_line": schemaInt("1-based start line (optional, text files)"),
+			"end_line":   schemaInt("1-based inclusive end line (optional, text files)"),
 		}, []string{"path"}),
-		Annotations: readOnlyAnnot("Read file"),
+		Annotations: readOnlyAnnot("Read file or inspect image/video"),
 		Handler:     b.handleReadFile,
 	})
 
@@ -222,7 +223,7 @@ func (b *Bundle) handleListDir(_ context.Context, args map[string]any) (*mcp.Too
 	}), nil
 }
 
-func (b *Bundle) handleReadFile(_ context.Context, args map[string]any) (*mcp.ToolResult, error) {
+func (b *Bundle) handleReadFile(ctx context.Context, args map[string]any) (*mcp.ToolResult, error) {
 	p, err := b.guard.ResolvePath(strArg(args, "path", ""), false)
 	if err != nil {
 		return nil, err
@@ -233,6 +234,9 @@ func (b *Bundle) handleReadFile(_ context.Context, args map[string]any) (*mcp.To
 	}
 	if st.IsDir() {
 		return nil, fmt.Errorf("%q is a directory; use list_dir instead", p)
+	}
+	if media.IsInspectableMedia(p) {
+		return b.inspectAndPublishMedia(ctx, p, "", 1400, 6, nil, false)
 	}
 	if st.Size() > 20<<20 {
 		return nil, fmt.Errorf("file too large (%d bytes); specify start_line/end_line or inspect via grep_search", st.Size())

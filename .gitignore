@@ -11,6 +11,8 @@ checkpoints/
 memory/
 trash/
 browser-profile/
+media-gallery.json
+media-gallery.json.tmp
 *.log
 *.jsonl
 

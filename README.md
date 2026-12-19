@@ -12,7 +12,7 @@
 
 <p>
   仅 <strong>~8.7 MB</strong> 单文件 · 待机内存 <strong>&lt; 2 MB</strong> · 内置免费永久 Cloudflare Workers 隧道<br/>
-  29 个原生本地工具 · Windows 系统托盘 + 实时日志控制台
+  30 个原生本地工具 · 本地图片/视频自检与一键预览 · Windows 系统托盘 + 实时日志控制台
 </p>
 
 <p>
@@ -71,11 +71,12 @@ flowchart LR
 
 ---
 
-## 29 个内置原生工具一览
+## 30 个内置原生工具一览
 
 | 分类 | 工具列表 | 核心亮点 |
 | :--- | :--- | :--- |
-| **文件与代码 (9)** | `list_dir` `read_file` `batch_read` `code_outline` `write_file` `edit_file` `find_files` `grep_search` `fs_manage` | 多核并发 `grep_search`；写 `.ps1` 自动补 UTF-8 BOM 告别中文乱码；修改/删除前自动建检查点，随时一键回滚 |
+| **文件与代码 (9)** | `list_dir` `read_file` `batch_read` `code_outline` `write_file` `edit_file` `find_files` `grep_search` `fs_manage` | 多核并发 `grep_search`；`read_file` 自动识别本地图片/视频并做视觉检视；写 `.ps1` 自动补 UTF-8 BOM；修改/删除前自动建检查点 |
+| **媒体自检与一键预览 (1)** | `preview_media` | 本地图片高清视觉自检、视频自动抽多帧时间轴分镜图供 Gemini 肉眼把关；同时生成 128 位令牌保护的**一键在线预览页**（支持 MP4 流式拖动播放、高清大图缩放、桌面/手机通用及本机一键定位文件夹） |
 | **连招与记忆 (4)** | `project_bootstrap` `run_pipeline` `edit_and_verify` `local_memory` | 1 步摸清项目；1 次往返本机零延迟连跑 10 步；改码后自动跑测试、失败自动回滚；跨对话持久记忆 |
 | **Git (2)** | `git_inspect` `git_action` | 非交互式安全查看状态/Diff/日志与提交、切分支、推送 |
 | **终端与系统 (6)** | `run_shell` `job_status` `terminal_session` `run_script` `system_inspect` `manage_process` | 25s 自动转静默后台防云端超时；全链路 UTF-8（自动注入 `PYTHONUTF8=1`）；持久有状态 PowerShell 会话 |

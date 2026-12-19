@@ -1,0 +1,216 @@
+package tools
+
+import (
+	"context"
+	"encoding/json"
+	"fmt"
+	"strings"
+
+	"gemini-mcp-hub/internal/mcp"
+	"gemini-mcp-hub/internal/media"
+)
+
+func (b *Bundle) registerMediaTools(s *mcp.Server) {
+	s.Register(&mcp.ToolDef{
+		Name:        "preview_media",
+		Description: "Visually inspect a local image or video (extracting a timestamped multi-frame storyboard for videos so you can inspect visual quality, layout, subtitles, and privacy before delivering) AND publish a 1-click Preview Page URL (HTTPS + Local 127.0.0.1) + ready-to-paste Markdown link so the user can view images or play videos directly from Gemini's answer in one click.",
+		InputSchema: schemaObj(map[string]any{
+			"path":      schemaStr("Path to a local image (.png/.jpg/.webp/.gif), video (.mp4/.webm/.mov/.mkv), audio, PDF, or HTML file"),
+			"title":     schemaStr("Optional display title for the preview card"),
+			"max_width": schemaInt("Max width in pixels for image visual inspection (default 1400, max 2000)"),
+			"frames":    schemaInt("For videos: number of evenly-spaced storyboard frames to extract for visual self-check (default 6, max 9)"),
+			"timestamps": map[string]any{
+				"type":        "array",
+				"description": "For videos: optional exact timestamps in seconds to inspect closely (e.g. [2, 15, 36, 43])",
+				"items":       map[string]any{"type": "number"},
+			},
+			"open_now": schemaBool("If true, also immediately open the preview page in the user's local desktop browser (default false)"),
+		}, []string{"path"}),
+		Annotations: readOnlyAnnot("Inspect & preview local image/video/media"),
+		Handler:     b.handlePreviewMedia,
+	})
+}
+
+func (b *Bundle) handlePreviewMedia(ctx context.Context, args map[string]any) (*mcp.ToolResult, error) {
+	rawPath := strArg(args, "path", "")
+	resolved, err := b.guard.ResolvePath(rawPath, false)
+	if err != nil {
+		return nil, err
+	}
+	title := strArg(args, "title", "")
+	maxWidth := intArg(args, "max_width", 1400)
+	frames := intArg(args, "frames", 6)
+	openNow := boolArg(args, "open_now", false)
+
+	var timestamps []float64
+	if rawTS, ok := args["timestamps"].([]any); ok {
+		for _, v := range rawTS {
+			switch n := v.(type) {
+			case float64:
+				timestamps = append(timestamps, n)
+			case int:
+				timestamps = append(timestamps, float64(n))
+			}
+		}
+	}
+
+	return b.inspectAndPublishMedia(ctx, resolved, title, maxWidth, frames, timestamps, openNow)
+}
+
+func (b *Bundle) inspectAndPublishMedia(
+	ctx context.Context,
+	resolvedPath string,
+	title string,
+	maxWidth int,
+	numFrames int,
+	timestamps []float64,
+	openNow bool,
+) (*mcp.ToolResult, error) {
+	kind, mimeType := media.DetectKindAndMIME(resolvedPath)
+
+	var (
+		insp     *media.ImageInspection
+		vmeta    *media.VideoMeta
+		inspErr  error
+		width    int
+		height   int
+		duration string
+	)
+
+	switch kind {
+	case "image":
+		insp, inspErr = media.InspectImage(ctx, resolvedPath, maxWidth)
+		if insp != nil {
+			width, height = insp.OrigW, insp.OrigH
+		}
+	case "video":
+		insp, vmeta, inspErr = media.InspectVideo(ctx, resolvedPath, numFrames, timestamps)
+		if vmeta != nil {
+			width, height = vmeta.Width, vmeta.Height
+			duration = vmeta.DurationStr
+		}
+	}
+
+	var (
+		item *media.Item
+		urls media.URLs
+	)
+	if b.media != nil {
+		var regErr error
+		item, regErr = b.media.Register(resolvedPath, title, width, height, duration)
+		if regErr != nil {
+			return nil, regErr
+		}
+		urls = b.media.BuildURLs(item)
+		if openNow {
+			_ = media.OpenLocalFile(urls.LocalView, false)
+		}
+	}
+
+	displayTitle := title
+	if displayTitle == "" && item != nil {
+		displayTitle = item.Title
+	}
+
+	primaryView := urls.PublicView
+	if primaryView == "" {
+		primaryView = urls.LocalView
+	}
+	primaryRaw := urls.PublicRaw
+	if primaryRaw == "" {
+		primaryRaw = urls.LocalRaw
+	}
+
+	var mdPreview string
+	switch kind {
+	case "image":
+		var parts []string
+		if urls.PublicRaw != "" {
+			parts = append(parts, fmt.Sprintf("![%s](%s)", displayTitle, urls.PublicRaw))
+		}
+		var links []string
+		if urls.PublicView != "" {
+			links = append(links, fmt.Sprintf("[高清预览 / 下载](%s)", urls.PublicView))
+		}
+		if urls.LocalView != "" {
+			links = append(links, fmt.Sprintf("[本机打开 / 定位文件夹](%s)", urls.LocalView))
+		}
+		if len(links) > 0 {
+			parts = append(parts, strings.Join(links, " · "))
+		}
+		mdPreview = strings.Join(parts, "\n\n")
+	case "video":
+		var links []string
+		if urls.PublicView != "" {
+			links = append(links, fmt.Sprintf("[▶ 点击在线播放：%s](%s)", displayTitle, urls.PublicView))
+		}
+		if urls.LocalView != "" {
+			links = append(links, fmt.Sprintf("[本机极速播放 / 定位文件夹](%s)", urls.LocalView))
+		}
+		mdPreview = strings.Join(links, " · ")
+	default:
+		var links []string
+		if urls.PublicView != "" {
+			links = append(links, fmt.Sprintf("[点击在线预览：%s](%s)", displayTitle, urls.PublicView))
+		}
+		if urls.LocalView != "" {
+			links = append(links, fmt.Sprintf("[本机打开](%s)", urls.LocalView))
+		}
+		mdPreview = strings.Join(links, " · ")
+	}
+
+	payload := map[string]any{
+		"ok":                true,
+		"path":              resolvedPath,
+		"kind":              kind,
+		"mime":              mimeType,
+		"preview_url":       primaryView,
+		"raw_url":           primaryRaw,
+		"local_preview_url": urls.LocalView,
+		"markdown_preview":  mdPreview,
+		"reply_instruction": "Include markdown_preview directly in your answer to the user so they can preview or play the file in 1 click. Visually check the attached image/storyboard for any defects (ghosting, clipping, overlap, or personal data leaks) before finishing.",
+	}
+	if item != nil {
+		payload["size_bytes"] = item.Size
+		payload["token"] = item.Token
+	}
+	if width > 0 && height > 0 {
+		payload["resolution"] = fmt.Sprintf("%dx%d", width, height)
+	}
+	if vmeta != nil {
+		payload["video"] = map[string]any{
+			"duration":         vmeta.DurationStr,
+			"duration_sec":     vmeta.DurationSec,
+			"video_codec":      vmeta.VideoCodec,
+			"audio_codec":      vmeta.AudioCodec,
+			"sampled_seconds":  vmeta.FrameTimes,
+			"storyboard_ready": insp != nil,
+		}
+	}
+	if insp != nil {
+		payload["visual_inspection"] = map[string]any{
+			"attached":   true,
+			"image_mime": insp.MIME,
+			"image_size": fmt.Sprintf("%dx%d", insp.OutW, insp.OutH),
+			"kb":         insp.ByteSize / 1024,
+		}
+	} else if inspErr != nil {
+		payload["visual_inspection"] = map[string]any{
+			"attached": false,
+			"note":     inspErr.Error(),
+		}
+	}
+
+	rawJSON, _ := json.MarshalIndent(payload, "", "  ")
+	content := []mcp.ContentItem{
+		{Type: "text", Text: string(rawJSON)},
+	}
+	if insp != nil && insp.Base64 != "" {
+		content = append(content, mcp.ContentItem{
+			Type:     "image",
+			Data:     insp.Base64,
+			MimeType: insp.MIME,
+		})
+	}
+	return &mcp.ToolResult{Content: content}, nil
+}

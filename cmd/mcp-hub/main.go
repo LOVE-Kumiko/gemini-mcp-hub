@@ -18,6 +18,7 @@ import (
 	"gemini-mcp-hub/internal/config"
 	"gemini-mcp-hub/internal/logger"
 	"gemini-mcp-hub/internal/mcp"
+	"gemini-mcp-hub/internal/media"
 	"gemini-mcp-hub/internal/security"
 	"gemini-mcp-hub/internal/tools"
 	"gemini-mcp-hub/internal/tray"
@@ -80,8 +81,11 @@ func main() {
 	}
 
 	guard := security.NewGuard(cfgMgr)
+	mediaStore := media.NewStore(cfgMgr, log, guard)
 	mcpSrv := mcp.NewServer(cfgMgr, log, guard)
+	mcpSrv.SetMediaHandler(mediaStore)
 	bundle := tools.NewBundle(cfgMgr, log, guard)
+	bundle.SetMediaStore(mediaStore)
 	bundle.RegisterAll(mcpSrv)
 	defer bundle.Shutdown()
 
@@ -111,7 +115,7 @@ func main() {
 	}
 
 	adminAddr := fmt.Sprintf("127.0.0.1:%d", cfg.AdminPort)
-	adminSrv := admin.New(cfgMgr, log, guard, mcpSrv, tun)
+	adminSrv := admin.New(cfgMgr, log, guard, mcpSrv, tun, mediaStore)
 	adminLn, err := net.Listen("tcp", adminAddr)
 	if err != nil {
 		log.Warn("boot", "Failed to bind Admin UI port (continuing without Admin UI)", map[string]any{"addr": adminAddr, "error": err.Error()})

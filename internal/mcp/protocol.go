@@ -23,7 +23,7 @@ import (
 
 const (
 	ServerName    = "Gemini MCP Hub"
-	ServerVersion = "1.1.0"
+	ServerVersion = "1.2.0"
 	ProtocolVer   = "2025-03-26"
 )
 
@@ -105,6 +105,7 @@ type Server struct {
 
 	reqSeq       atomic.Int64
 	healthExtras func() map[string]any
+	mediaHandler http.Handler
 }
 
 func NewServer(cfgMgr *config.Manager, log *logger.Logger, guard *security.Guard) *Server {
@@ -136,6 +137,10 @@ func NewServer(cfgMgr *config.Manager, log *logger.Logger, guard *security.Guard
 
 func (s *Server) SetHealthExtras(fn func() map[string]any) {
 	s.healthExtras = fn
+}
+
+func (s *Server) SetMediaHandler(h http.Handler) {
+	s.mediaHandler = h
 }
 
 func (s *Server) Register(t *ToolDef) {
@@ -225,6 +230,10 @@ func (s *Server) Handler() http.Handler {
 	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		if r.URL.Path == "/health" {
 			s.handleHealth(w, r)
+			return
+		}
+		if strings.HasPrefix(r.URL.Path, "/v/") && s.mediaHandler != nil {
+			s.mediaHandler.ServeHTTP(w, r)
 			return
 		}
 		if strings.HasPrefix(r.URL.Path, "/.well-known/") {

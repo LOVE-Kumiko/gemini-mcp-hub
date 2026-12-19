@@ -1,0 +1,172 @@
+<!doctype html>
+<html lang="zh-CN" data-theme="light">
+<head>
+<meta charset="utf-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1" />
+<title>作品预览 · Gemini MCP Hub</title>
+<style>
+  :root {
+    --bg: #f4f8ff;
+    --bg-dot: rgba(99, 132, 224, 0.14);
+    --glass: rgba(255, 255, 255, 0.86);
+    --border: rgba(104, 138, 224, 0.22);
+    --ink: #22304f;
+    --ink-2: #58698c;
+    --accent: #567df4;
+    --grad: linear-gradient(135deg, #5da4ff 0%, #8e82ff 60%, #c68cff 100%);
+    --shadow: 0 18px 46px -14px rgba(62, 92, 168, 0.22);
+  }
+  [data-theme="dark"] {
+    --bg: #0c1122;
+    --bg-dot: rgba(148, 179, 255, 0.10);
+    --glass: rgba(19, 27, 49, 0.86);
+    --border: rgba(147, 179, 255, 0.20);
+    --ink: #eef4ff;
+    --ink-2: #a5b6dc;
+    --accent: #82abff;
+    --shadow: 0 20px 52px -12px rgba(0, 0, 0, 0.6);
+  }
+  * { box-sizing: border-box; }
+  body {
+    margin: 0; min-height: 100vh;
+    background-color: var(--bg);
+    background-image: radial-gradient(var(--bg-dot) 1px, transparent 1px);
+    background-size: 24px 24px;
+    color: var(--ink);
+    font: 14px/1.6 "PingFang SC", "Microsoft YaHei UI", "Segoe UI", sans-serif;
+    padding: 20px;
+    display: flex; flex-direction: column; align-items: center;
+  }
+  .shell { width: 100%; max-width: 1240px; display: flex; flex-direction: column; gap: 16px; }
+  .bar {
+    display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 12px;
+    background: var(--glass); backdrop-filter: blur(18px);
+    border: 1px solid var(--border); border-radius: 18px;
+    padding: 12px 18px; box-shadow: var(--shadow);
+  }
+  .title-wrap { display: flex; flex-direction: column; gap: 3px; min-width: 0; }
+  .title { font-size: 16px; font-weight: 800; word-break: break-all; }
+  .meta { font-size: 12.5px; color: var(--ink-2); display: flex; flex-wrap: wrap; gap: 10px; }
+  .pill {
+    display: inline-flex; align-items: center; gap: 5px;
+    padding: 2px 9px; border-radius: 999px; font-size: 11.5px; font-weight: 700;
+    background: rgba(86, 125, 244, 0.12); color: var(--accent);
+  }
+  .actions { display: flex; flex-wrap: wrap; gap: 8px; align-items: center; }
+  .btn {
+    display: inline-flex; align-items: center; gap: 6px; cursor: pointer;
+    border: 1px solid var(--border); background: var(--glass); color: var(--ink);
+    border-radius: 11px; padding: 7px 13px; font-size: 13px; font-weight: 600;
+    text-decoration: none; transition: transform .15s, box-shadow .15s;
+  }
+  .btn:hover { transform: translateY(-1px); box-shadow: 0 6px 18px rgba(86,125,244,.18); }
+  .btn.primary { background: var(--grad); color: #fff; border: none; }
+  .stage {
+    background: var(--glass); backdrop-filter: blur(18px);
+    border: 1px solid var(--border); border-radius: 22px;
+    padding: 18px; box-shadow: var(--shadow);
+    display: flex; align-items: center; justify-content: center;
+    min-height: 62vh; overflow: auto;
+  }
+  .stage img {
+    max-width: 100%; max-height: 78vh; border-radius: 12px;
+    box-shadow: 0 12px 34px rgba(0,0,0,0.18); cursor: zoom-in;
+    transition: max-height .2s ease;
+  }
+  .stage img.zoomed { max-width: none; max-height: none; cursor: zoom-out; }
+  .stage video {
+    width: 100%; max-height: 78vh; border-radius: 14px; background: #000;
+    box-shadow: 0 14px 36px rgba(0,0,0,0.35);
+  }
+  .stage audio { width: min(640px, 100%); }
+  .stage iframe {
+    width: 100%; height: 78vh; border: none; border-radius: 12px; background: #fff;
+  }
+  .msg { color: var(--ink-2); font-size: 14px; text-align: center; padding: 48px 16px; }
+</style>
+</head>
+<body>
+  <div class="shell">
+    <div class="bar">
+      <div class="title-wrap">
+        <div class="title" id="title">正在加载作品预览...</div>
+        <div class="meta" id="meta"></div>
+      </div>
+      <div class="actions" id="actions">
+        <button class="btn" onclick="toggleTheme()" title="切换浅色/深色主题">切换主题</button>
+      </div>
+    </div>
+    <div class="stage" id="stage"><div class="msg">加载中…</div></div>
+  </div>
+<script>
+const savedTheme = localStorage.getItem('gemini_chan_theme') || (matchMedia('(prefers-color-scheme: dark)').matches ? 'dark' : 'light');
+document.documentElement.setAttribute('data-theme', savedTheme);
+function toggleTheme() {
+  const next = document.documentElement.getAttribute('data-theme') === 'dark' ? 'light' : 'dark';
+  document.documentElement.setAttribute('data-theme', next);
+  localStorage.setItem('gemini_chan_theme', next);
+}
+function fmtSize(n) {
+  if (!n) return '0 B';
+  const u = ['B','KB','MB','GB']; let i = 0;
+  while (n >= 1024 && i < u.length - 1) { n /= 1024; i++; }
+  return n.toFixed(i ? 2 : 0) + ' ' + u[i];
+}
+function esc(s) {
+  return String(s ?? '').replace(/[&<>"]/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;'}[c]));
+}
+async function openLocal(reveal) {
+  const r = await fetch('/api/media/open', {
+    method: 'POST', headers: {'Content-Type':'application/json'},
+    body: JSON.stringify({ token: window._tok, reveal })
+  });
+  if (!r.ok) alert('操作失败: ' + await r.text());
+}
+async function init() {
+  const m = location.pathname.match(/\/v\/([a-f0-9]+)/i);
+  if (!m) { document.getElementById('stage').innerHTML = '<div class="msg">无效的预览链接</div>'; return; }
+  window._tok = m[1];
+  const r = await fetch('/v/' + m[1] + '/meta');
+  if (!r.ok) { document.getElementById('stage').innerHTML = '<div class="msg">该预览链接已过期或文件不存在</div>'; return; }
+  const d = await r.json();
+  document.title = d.title + ' · Gemini MCP Hub';
+  document.getElementById('title').textContent = d.title || d.fileName;
+
+  const pills = [];
+  pills.push(`<span class="pill">${esc(d.kind.toUpperCase())}</span>`);
+  pills.push(`<span>${esc(fmtSize(d.size))}</span>`);
+  if (d.width && d.height) pills.push(`<span>${d.width} × ${d.height}</span>`);
+  if (d.duration) pills.push(`<span>时长 ${esc(d.duration)}</span>`);
+  if (d.path) pills.push(`<span style="font-family:Consolas,monospace">${esc(d.path)}</span>`);
+  document.getElementById('meta').innerHTML = pills.join('');
+
+  const acts = document.getElementById('actions');
+  if (d.isLoopback) {
+    acts.insertAdjacentHTML('afterbegin', `
+      <button class="btn" onclick="openLocal(true)">在文件夹中显示</button>
+      <button class="btn" onclick="openLocal(false)">系统默认打开</button>
+    `);
+  } else if (d.localUrl) {
+    acts.insertAdjacentHTML('afterbegin', `<a class="btn" href="${esc(d.localUrl)}">本机极速播放 (127.0.0.1)</a>`);
+  }
+  acts.insertAdjacentHTML('beforeend', `<a class="btn primary" href="${esc(d.rawUrl)}?download=1" download="${esc(d.fileName)}">下载原文件</a>`);
+
+  const stage = document.getElementById('stage');
+  if (d.kind === 'image') {
+    stage.innerHTML = `<img src="${esc(d.rawUrl)}" alt="${esc(d.title)}" onclick="this.classList.toggle('zoomed')" title="点击切换 100% 原图缩放" />`;
+  } else if (d.kind === 'video') {
+    stage.innerHTML = `<video controls playsinline preload="metadata" src="${esc(d.rawUrl)}"></video>`;
+  } else if (d.kind === 'audio') {
+    stage.innerHTML = `<audio controls src="${esc(d.rawUrl)}"></audio>`;
+  } else if (d.kind === 'pdf') {
+    stage.innerHTML = `<iframe src="${esc(d.rawUrl)}"></iframe>`;
+  } else if (d.kind === 'html') {
+    stage.innerHTML = `<iframe sandbox="allow-scripts" src="${esc(d.rawUrl)}"></iframe>`;
+  } else {
+    stage.innerHTML = `<div class="msg">暂不支持内联预览此格式，请点击右上角「下载原文件」。</div>`;
+  }
+}
+init();
+</script>
+</body>
+</html>

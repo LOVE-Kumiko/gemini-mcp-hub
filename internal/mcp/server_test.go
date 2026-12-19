@@ -3,6 +3,9 @@ package mcp_test
 import (
 	"bytes"
 	"encoding/json"
+	"image"
+	"image/color"
+	"image/png"
 	"net/http"
 	"net/http/httptest"
 	"os"
@@ -13,6 +16,7 @@ import (
 	"gemini-mcp-hub/internal/config"
 	"gemini-mcp-hub/internal/logger"
 	"gemini-mcp-hub/internal/mcp"
+	"gemini-mcp-hub/internal/media"
 	"gemini-mcp-hub/internal/security"
 	"gemini-mcp-hub/internal/tools"
 )
@@ -39,13 +43,16 @@ func TestMCPCoreWorkflowAndSecurity(t *testing.T) {
 	defer log.Close()
 
 	guard := security.NewGuard(cfgMgr)
+	mediaStore := media.NewStore(cfgMgr, log, guard)
 	srv := mcp.NewServer(cfgMgr, log, guard)
+	srv.SetMediaHandler(mediaStore)
 	bundle := tools.NewBundle(cfgMgr, log, guard)
+	bundle.SetMediaStore(mediaStore)
 	bundle.RegisterAll(srv)
 	defer bundle.Shutdown()
 
-	if srv.ToolCount() != 29 {
-		t.Fatalf("expected 29 tools, got %d", srv.ToolCount())
+	if srv.ToolCount() != 30 {
+		t.Fatalf("expected 30 tools, got %d", srv.ToolCount())
 	}
 
 	ts := httptest.NewServer(srv.Handler())
@@ -80,7 +87,7 @@ func TestMCPCoreWorkflowAndSecurity(t *testing.T) {
 	// 2. tools/list
 	listRes := callRPC("tools/list", map[string]any{})
 	toolsArr := listRes["result"].(map[string]any)["tools"].([]any)
-	if len(toolsArr) != 29 {
+	if len(toolsArr) != 30 {
 		t.Fatalf("tools/list returned %d tools", len(toolsArr))
 	}
 
@@ -183,6 +190,48 @@ func TestMCPCoreWorkflowAndSecurity(t *testing.T) {
 	})
 	if secRes["result"].(map[string]any)["isError"] != true {
 		t.Fatalf("expected security block when reading config.json: %+v", secRes)
+	}
+
+	// 4b. Local image visual inspection & 1-click preview via preview_media + read_file
+	pngPath := filepath.Join(tmp, "sample.png")
+	img := image.NewRGBA(image.Rect(0, 0, 120, 80))
+	for y := 0; y < 80; y++ {
+		for x := 0; x < 120; x++ {
+			img.SetRGBA(x, y, color.RGBA{90, 140, 240, 255})
+		}
+	}
+	if pf, err := os.Create(pngPath); err == nil {
+		_ = png.Encode(pf, img)
+		pf.Close()
+	}
+	pmRes := callRPC("tools/call", map[string]any{
+		"name":      "preview_media",
+		"arguments": map[string]any{"path": pngPath, "title": "Unit Test Banner"},
+	})
+	pmContent := pmRes["result"].(map[string]any)["content"].([]any)
+	if len(pmContent) < 2 || pmContent[1].(map[string]any)["type"] != "image" {
+		t.Fatalf("expected preview_media to return text + inline image block, got %+v", pmContent)
+	}
+	var pmMeta map[string]any
+	_ = json.Unmarshal([]byte(pmContent[0].(map[string]any)["text"].(string)), &pmMeta)
+	tok, _ := pmMeta["token"].(string)
+	if len(tok) != 32 {
+		t.Fatalf("expected 32-char token, got %q", tok)
+	}
+	if vResp, err := http.Get(ts.URL + "/v/" + tok); err != nil || vResp.StatusCode != 200 {
+		t.Fatalf("GET /v/%s failed: err=%v resp=%v", tok, err, vResp)
+	} else {
+		vResp.Body.Close()
+	}
+
+	// read_file on PNG should also return inline image block automatically
+	rfImgRes := callRPC("tools/call", map[string]any{
+		"name":      "read_file",
+		"arguments": map[string]any{"path": pngPath},
+	})
+	rfContent := rfImgRes["result"].(map[string]any)["content"].([]any)
+	if len(rfContent) < 2 || rfContent[1].(map[string]any)["type"] != "image" {
+		t.Fatalf("expected read_file on PNG to return inline image block, got %+v", rfContent)
 	}
 
 	// 5. Verify log files were created and populated

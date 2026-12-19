@@ -9,6 +9,7 @@ import (
 	"gemini-mcp-hub/internal/config"
 	"gemini-mcp-hub/internal/logger"
 	"gemini-mcp-hub/internal/mcp"
+	"gemini-mcp-hub/internal/media"
 	"gemini-mcp-hub/internal/security"
 )
 
@@ -16,6 +17,7 @@ type Bundle struct {
 	cfgMgr *config.Manager
 	log    *logger.Logger
 	guard  *security.Guard
+	media  *media.Store
 	server *mcp.Server
 
 	termMu   sync.Mutex
@@ -39,9 +41,14 @@ func NewBundle(cfgMgr *config.Manager, log *logger.Logger, guard *security.Guard
 	}
 }
 
+func (b *Bundle) SetMediaStore(m *media.Store) {
+	b.media = m
+}
+
 func (b *Bundle) RegisterAll(s *mcp.Server) {
 	b.server = s
 	b.registerFileTools(s)
+	b.registerMediaTools(s)
 	b.registerGitTools(s)
 	b.registerExecTools(s)
 	b.registerDesktopTools(s)
