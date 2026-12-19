@@ -30,6 +30,7 @@ type ImageInspection struct {
 	OutW     int
 	OutH     int
 	ByteSize int
+	Audit    *VisualAudit
 }
 
 type VideoMeta struct {
@@ -114,6 +115,7 @@ func InspectImage(ctx context.Context, path string, maxWidth int) (*ImageInspect
 		}
 	}
 
+	audit := RunImageAudit(ctx, path, img)
 	return &ImageInspection{
 		Base64:   base64.StdEncoding.EncodeToString(buf.Bytes()),
 		MIME:     mimeType,
@@ -122,6 +124,7 @@ func InspectImage(ctx context.Context, path string, maxWidth int) (*ImageInspect
 		OutW:     outW,
 		OutH:     outH,
 		ByteSize: buf.Len(),
+		Audit:    audit,
 	}, nil
 }
 
@@ -188,9 +191,10 @@ func InspectVideo(ctx context.Context, path string, numFrames int, timestamps []
 	defer os.RemoveAll(tmpDir)
 
 	type extracted struct {
-		idx int
-		ts  float64
-		img image.Image
+		idx  int
+		ts   float64
+		path string
+		img  image.Image
 	}
 	results := make([]extracted, len(times))
 	var wg sync.WaitGroup
@@ -208,8 +212,7 @@ func InspectVideo(ctx context.Context, path string, numFrames int, timestamps []
 				"-ss", fmt.Sprintf("%.2f", sec),
 				"-i", path,
 				"-frames:v", "1",
-				"-vf", "scale=520:-2",
-				"-q:v", "3",
+				"-q:v", "2",
 				framePath,
 			)
 			hideCmdWindow(c)
@@ -219,7 +222,7 @@ func InspectVideo(ctx context.Context, path string, numFrames int, timestamps []
 			if f, err := os.Open(framePath); err == nil {
 				defer f.Close()
 				if im, _, err := image.Decode(f); err == nil {
-					results[idx] = extracted{idx: idx, ts: sec, img: im}
+					results[idx] = extracted{idx: idx, ts: sec, path: framePath, img: im}
 				}
 			}
 		}(i, ts)
@@ -227,14 +230,23 @@ func InspectVideo(ctx context.Context, path string, numFrames int, timestamps []
 	wg.Wait()
 
 	var valid []extracted
+	var validPaths []string
+	var validTimes []float64
+	var validImgs []image.Image
 	for _, r := range results {
 		if r.img != nil {
 			valid = append(valid, r)
+			validPaths = append(validPaths, r.path)
+			validTimes = append(validTimes, r.ts)
+			validImgs = append(validImgs, r.img)
 		}
 	}
 	if len(valid) == 0 {
 		return nil, meta, fmt.Errorf("failed to extract any video frames")
 	}
+
+	// Run pixel + WinRT OCR visual audit across all extracted frames in one batch
+	audit := RunVideoFramesAudit(ctx, validPaths, validTimes, validImgs)
 
 	// 4. Composite clean grid contact-sheet purely in Go with timestamp badges
 	cols := 3
@@ -244,8 +256,13 @@ func InspectVideo(ctx context.Context, path string, numFrames int, timestamps []
 		cols = 2
 	}
 	rows := (len(valid) + cols - 1) / cols
-	cellW := valid[0].img.Bounds().Dx()
-	cellH := valid[0].img.Bounds().Dy()
+	rawW := valid[0].img.Bounds().Dx()
+	rawH := valid[0].img.Bounds().Dy()
+	cellW := 520
+	if rawW < cellW {
+		cellW = rawW
+	}
+	cellH := int(math.Round(float64(rawH) * float64(cellW) / float64(maxInt(1, rawW))))
 	gap := 14
 	pad := 16
 	sheetW := pad*2 + cols*cellW + (cols-1)*gap
@@ -282,6 +299,7 @@ func InspectVideo(ctx context.Context, path string, numFrames int, timestamps []
 		OutW:     sheetW,
 		OutH:     sheetH,
 		ByteSize: buf.Len(),
+		Audit:    audit,
 	}, meta, nil
 }
 

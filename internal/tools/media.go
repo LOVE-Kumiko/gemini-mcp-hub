@@ -124,21 +124,14 @@ func (b *Bundle) inspectAndPublishMedia(
 	var mdPreview string
 	switch kind {
 	case "image":
-		var parts []string
-		if urls.PublicRaw != "" {
-			parts = append(parts, fmt.Sprintf("![%s](%s)", displayTitle, urls.PublicRaw))
-		}
 		var links []string
 		if urls.PublicView != "" {
-			links = append(links, fmt.Sprintf("[高清预览 / 下载](%s)", urls.PublicView))
+			links = append(links, fmt.Sprintf("[高清预览大图：%s](%s)", displayTitle, urls.PublicView))
 		}
 		if urls.LocalView != "" {
 			links = append(links, fmt.Sprintf("[本机打开 / 定位文件夹](%s)", urls.LocalView))
 		}
-		if len(links) > 0 {
-			parts = append(parts, strings.Join(links, " · "))
-		}
-		mdPreview = strings.Join(parts, "\n\n")
+		mdPreview = strings.Join(links, " · ")
 	case "video":
 		var links []string
 		if urls.PublicView != "" {
@@ -193,6 +186,9 @@ func (b *Bundle) inspectAndPublishMedia(
 			"image_mime": insp.MIME,
 			"image_size": fmt.Sprintf("%dx%d", insp.OutW, insp.OutH),
 			"kb":         insp.ByteSize / 1024,
+		}
+		if insp.Audit != nil {
+			payload["visual_audit"] = insp.Audit
 		}
 	} else if inspErr != nil {
 		payload["visual_inspection"] = map[string]any{
