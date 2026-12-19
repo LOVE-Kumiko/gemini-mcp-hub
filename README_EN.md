@@ -1,14 +1,25 @@
+<p align="right">
+  <a href="./README.md">简体中文</a> | <strong>English</strong>
+</p>
+
 <div align="center">
 
-<img src="./internal/admin/gemini-chan.png" width="112" height="112" alt="Gemini MCP Hub" style="border-radius: 50%;" />
+<img src="./internal/admin/gemini-chan.png" width="112" height="112" alt="Gemini MCP Hub" />
 
 # Gemini MCP Hub
 
 **Zero-Dependency Go Single-Binary MCP Server — Give Gemini Web, Desktop & Mobile Full Local Dev & Computer Use Capabilities on Windows**
 
-*~8.7 MB single `.exe` · < 2 MB idle RAM · Free permanent Cloudflare Workers WebSocket tunnel · 29 native tools · Windows System Tray + Local Mission Control UI*
+<p>
+  <strong>~8.7 MB</strong> single <code>.exe</code> · <strong>&lt; 2 MB</strong> idle RAM · Free permanent Cloudflare Workers tunnel<br/>
+  29 native local tools · Windows System Tray + Local Mission Control UI
+</p>
 
-[简体中文](./README.md) | **English** · [Recommended Gemini Skill Prompt](./docs/SKILL-PROMPT.md) · [Cloudflare Worker Relay](./cf-worker/worker.js)
+<p>
+  <a href="./docs/SKILL-PROMPT.md">Recommended Gemini Skill Prompt</a> ·
+  <a href="./cf-worker/worker.js">Cloudflare Worker Relay</a> ·
+  <a href="https://github.com/shamisen-dev/gemini-mcp-hub/releases">Latest Releases</a>
+</p>
 
 </div>
 

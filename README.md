@@ -1,14 +1,25 @@
+<p align="right">
+  <strong>简体中文</strong> | <a href="./README_EN.md">English</a>
+</p>
+
 <div align="center">
 
-<img src="./internal/admin/gemini-chan.png" width="112" height="112" alt="Gemini MCP Hub" style="border-radius: 50%;" />
+<img src="./internal/admin/gemini-chan.png" width="112" height="112" alt="Gemini MCP Hub" />
 
 # Gemini MCP Hub
 
 **零依赖 Go 原生单文件 · 让网页版 / 桌面端 / 手机端 Gemini 拥有本机全能开发与 Computer Use 能力**
 
-*仅 **~8.7 MB** 单文件可执行程序 · 待机内存 **< 2 MB** · 内置免费永久 Cloudflare Workers WebSocket 隧道 · 29 个原生本地工具 · Windows 系统托盘 + 实时日志控制台*
+<p>
+  仅 <strong>~8.7 MB</strong> 单文件 · 待机内存 <strong>&lt; 2 MB</strong> · 内置免费永久 Cloudflare Workers 隧道<br/>
+  29 个原生本地工具 · Windows 系统托盘 + 实时日志控制台
+</p>
 
-**简体中文** | [English](./README_EN.md) · [Gemini 技能指令模板](./docs/SKILL-PROMPT.md) · [Cloudflare 永久隧道源码](./cf-worker/worker.js)
+<p>
+  <a href="./docs/SKILL-PROMPT.md">Gemini 技能指令模板</a> ·
+  <a href="./cf-worker/worker.js">Cloudflare 永久隧道源码</a> ·
+  <a href="https://github.com/shamisen-dev/gemini-mcp-hub/releases">下载最新版本</a>
+</p>
 
 </div>
 
