@@ -123,8 +123,8 @@
     padding: 14px 24px 8px;
   }
   .header {
-    max-width: 1180px; margin: 0 auto;
-    display: flex; align-items: center; justify-content: space-between; gap: 14px;
+    max-width: 1240px; margin: 0 auto;
+    display: flex; align-items: center; justify-content: space-between; gap: 10px;
     padding: 7px 12px 7px 9px;
     border-radius: 999px;
     background: var(--glass-strong);
@@ -132,7 +132,7 @@
     border: 1px solid var(--border);
     box-shadow: var(--shadow), inset 0 1px 0 var(--border-hi);
   }
-  .brand { display: flex; align-items: center; gap: 10px; }
+  .brand { display: flex; align-items: center; gap: 9px; flex-shrink: 0; white-space: nowrap; }
   .brand-ava-ring {
     width: 40px; height: 40px; border-radius: 50%; padding: 2px;
     background: var(--grad-sky);
@@ -151,15 +151,15 @@
   }
 
   .nav-pills {
-    display: flex; align-items: center; gap: 4px;
+    display: flex; align-items: center; gap: 3px;
     padding: 4px; border-radius: 999px;
     background: var(--glass-soft); border: 1px solid var(--border);
   }
   .nav-pill {
-    display: inline-flex; align-items: center; gap: 7px;
-    padding: 7.5px 15px; border-radius: 999px; border: none;
+    display: inline-flex; align-items: center; gap: 5px;
+    padding: 7px 11.5px; border-radius: 999px; border: none;
     background: transparent; color: var(--ink-2);
-    font: 600 13px/1 inherit; cursor: pointer;
+    font: 600 12.5px/1 inherit; cursor: pointer; white-space: nowrap; flex-shrink: 0;
     transition: all 0.2s cubic-bezier(.22,1,.36,1);
   }
   .nav-pill:hover { color: var(--accent); background: var(--accent-soft); }
@@ -174,12 +174,12 @@
   }
   .nav-pill.active .nav-badge { background: rgba(255, 255, 255, 0.24); color: #fff; }
 
-  .hdr-right { display: flex; align-items: center; gap: 8px; }
+  .hdr-right { display: flex; align-items: center; gap: 8px; flex-shrink: 0; white-space: nowrap; }
   .status-pill {
-    display: inline-flex; align-items: center; gap: 7px;
-    padding: 6px 13px; border-radius: 999px;
+    display: inline-flex; align-items: center; gap: 6px;
+    padding: 6px 12px; border-radius: 999px;
     background: var(--ok-soft); color: var(--ok);
-    font: 700 12px/1 inherit;
+    font: 700 12px/1 inherit; white-space: nowrap;
   }
   .status-pill.off { background: var(--err-soft); color: var(--err); }
   .live-dot {
@@ -201,7 +201,7 @@
   .round-btn:hover { color: var(--accent); border-color: var(--border-accent); transform: rotate(14deg); }
 
   /* Main Container */
-  .container { max-width: 1180px; margin: 12px auto 52px; padding: 0 24px; }
+  .container { max-width: 1240px; margin: 12px auto 52px; padding: 0 24px; }
   .view { display: none; flex-direction: column; gap: 20px; animation: fadeRise 0.24s cubic-bezier(.22,1,.36,1); }
   .view.active { display: flex; }
   @keyframes fadeRise {
@@ -534,7 +534,11 @@
         </button>
         <button class="nav-pill" data-view="tools" onclick="switchView('tools')">
           <svg class="ico" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect x="3" y="3" width="7" height="7" rx="2"/><rect x="14" y="3" width="7" height="7" rx="2"/><rect x="14" y="14" width="7" height="7" rx="2"/><rect x="3" y="14" width="7" height="7" rx="2"/></svg>
-          技能与目录 <span class="nav-badge" id="navToolCnt">22</span>
+          技能与目录 <span class="nav-badge" id="navToolCnt">32</span>
+        </button>
+        <button class="nav-pill" data-view="sandbox" onclick="switchView('sandbox')">
+          <svg class="ico" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect x="2" y="3" width="20" height="14" rx="2"/><line x1="8" y1="21" x2="16" y2="21"/><line x1="12" y1="17" x2="12" y2="21"/></svg>
+          隔离桌面 <span class="nav-badge" id="navSbCnt">0</span>
         </button>
         <button class="nav-pill" data-view="checkpoints" onclick="switchView('checkpoints')">
           <svg class="ico" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M3 12a9 9 0 1 0 9-9 9.75 9.75 0 0 0-6.74 2.74L3 8"/><path d="M3 3v5h5"/></svg>
@@ -579,7 +583,7 @@
             </div>
             <div class="dialogue">
               <span class="dialogue-dot"></span>
-              <span id="heroSpeech">Cloudflare 星海隧道已连接，30 项本地技能随时听候差遣～</span>
+              <span id="heroSpeech">Cloudflare 星海隧道已连接，32 项本地技能随时听候差遣～</span>
             </div>
           </div>
         </div>
@@ -681,7 +685,7 @@
               <svg class="ico" style="width:14px;height:14px;color:#ec4899" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2"><path d="M12 2l2.4 7.2L22 12l-7.6 2.8L12 22l-2.4-7.2L2 12l7.6-2.8L12 2z"/></svg>
               已挂载技能
             </div>
-            <div class="kpi-num" id="kToolVal">30 项</div>
+            <div class="kpi-num" id="kToolVal">32 项</div>
             <div class="kpi-sub" id="kToolSub">累计调用 0 次</div>
           </div>
           <div class="ring-wrap">
@@ -727,6 +731,13 @@
               <div class="sw-desc">暂停 PowerShell、Python/Node 与 agy 派活</div>
             </div>
             <button class="toggle" id="swSH" aria-label="禁止终端与脚本执行" onclick="togglePolicy('sh')"></button>
+          </div>
+          <div class="switch-card">
+            <div>
+              <div class="sw-title">允许前台物理键鼠（默认关闭·防打扰）</div>
+              <div class="sw-desc">关闭时禁止 AI 动你的物理鼠标、剪贴板或抢前台；AI 自动走无头浏览器、隔离桌面与后台 UIA</div>
+            </div>
+            <button class="toggle" id="swFG" aria-label="允许前台物理键鼠" onclick="togglePolicy('fg')"></button>
           </div>
           <div class="switch-card">
             <div>
@@ -841,7 +852,7 @@
             <div class="ico-box violet"><svg class="ico" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect x="3" y="3" width="7" height="7" rx="2"/><rect x="14" y="3" width="7" height="7" rx="2"/><rect x="14" y="14" width="7" height="7" rx="2"/><rect x="3" y="14" width="7" height="7" rx="2"/></svg></div>
             <h2>已装载原生技能矩阵</h2>
           </div>
-          <span class="chip violet" id="toolsTag">30 技能</span>
+          <span class="chip violet" id="toolsTag">32 技能</span>
         </div>
         <div class="tools-grid" id="toolsGrid"></div>
       </div>
@@ -861,6 +872,45 @@
           <thead><tr><th>时间</th><th>检查点 ID</th><th>动作</th><th>文件路径</th><th style="text-align:right">回滚</th></tr></thead>
           <tbody id="cpBody"><tr><td colspan="5" style="text-align:center;color:var(--ink-3);padding:32px">还没有文件修改记录哦</td></tr></tbody>
         </table>
+      </div>
+    </section>
+
+    <!-- SANDBOX ISOLATED DESKTOP VIEW -->
+    <section class="view" id="view-sandbox">
+      <div class="card">
+        <div class="card-hd">
+          <div class="card-hd-left">
+            <div class="ico-box ok"><svg class="ico" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect x="2" y="3" width="20" height="14" rx="2"/><line x1="8" y1="21" x2="16" y2="21"/><line x1="12" y1="17" x2="12" y2="21"/></svg></div>
+            <h2>AI 独立隔离桌面（WinSta0\GeminiSandbox）</h2>
+          </div>
+          <div style="display:flex;gap:8px;flex-wrap:wrap">
+            <button class="btn primary sm" onclick="openFloatingPip()">弹出置顶画中画</button>
+            <button class="btn sm" onclick="openExtensionFolder()">安装浏览器侧边栏扩展</button>
+            <button class="btn sm" id="btnSbLive" onclick="toggleSandboxLive()">暂停实时画面</button>
+            <button class="btn sm" onclick="refreshSandboxFrame(true)">立即抓帧</button>
+            <button class="btn sm" onclick="launchSandboxBrowser()">启动沙盒 Chrome</button>
+            <button class="btn danger sm" onclick="closeSandboxAll()">清空沙盒进程</button>
+          </div>
+        </div>
+        <div style="font-size:12.5px;color:var(--ink-2);margin-bottom:14px">
+          由 Windows 内核隔离的隐藏桌面会话：Gemini 在这里运行的浏览器与桌面软件<strong>永远不会弹出到你的主屏幕、不会动你的物理鼠标、也不会打扰前台游戏或工作</strong>。点击画面任意位置可直接向隔离桌面发送后台点击。
+        </div>
+        <div style="display:grid;grid-template-columns:1fr 290px;gap:16px;align-items:start">
+          <div style="border-radius:14px;overflow:hidden;border:1px solid var(--border);background:#0d1326;position:relative;min-height:360px;display:flex;align-items:center;justify-content:center">
+            <img id="sbFrameImg" alt="AI 隔离桌面实时画面" style="width:100%;height:auto;display:none;cursor:crosshair" onclick="clickSandboxCanvas(event)" />
+            <div id="sbEmptyHint" style="position:absolute;color:#94a3b8;font-size:13px;pointer-events:none">隔离桌面待命中，点击右上角「启动沙盒 Chrome」或让 Gemini 调用 sandbox_desktop 即可看到实时画面</div>
+          </div>
+          <div style="display:flex;flex-direction:column;gap:10px">
+            <div class="ep-box" style="margin:0">
+              <div class="kpi-lbl" style="margin-bottom:6px">沙盒状态</div>
+              <div id="sbStatusTxt" style="font-size:13px;font-weight:700;color:var(--ink)">待命（零占用）</div>
+            </div>
+            <div class="ep-box" style="margin:0">
+              <div class="kpi-lbl" style="margin-bottom:6px">隔离桌面窗口列表</div>
+              <div id="sbWinList" style="font-size:12.5px;color:var(--ink-2);display:flex;flex-direction:column;gap:6px">暂无活动窗口</div>
+            </div>
+          </div>
+        </div>
       </div>
     </section>
 
@@ -963,6 +1013,7 @@ function switchView(v) {
   if (v === 'checkpoints') loadCheckpoints();
   if (v === 'logs') loadLogs();
   if (v === 'media') loadMedia();
+  if (v === 'sandbox') refreshSandboxFrame(true);
 }
 
 function esc(s) {
@@ -1003,6 +1054,8 @@ async function loadStatus() {
     document.getElementById('navToolCnt').textContent = state.toolCount;
     const nm = document.getElementById('navMediaCnt');
     if (nm && state.mediaCount !== undefined) nm.textContent = state.mediaCount;
+    const ns = document.getElementById('navSbCnt');
+    if (ns && state.sandbox) ns.textContent = state.sandbox.windowCount || 0;
 
     const hb = document.getElementById('hdrTunBadge');
     hb.className = 'status-pill' + (tun.connected ? '' : ' off');
@@ -1067,6 +1120,8 @@ async function loadStatus() {
 
     document.getElementById('swRO').classList.toggle('on', !!state.readOnlyMode);
     document.getElementById('swSH').classList.toggle('on', !!state.disableShell);
+    const swFG = document.getElementById('swFG');
+    if (swFG) swFG.classList.toggle('on', !!state.allowForegroundInput);
     const swAuto = document.getElementById('swAuto');
     if (swAuto) swAuto.classList.toggle('on', !!state.autostart);
     const pc = document.getElementById('ovPolicyChip');
@@ -1199,10 +1254,13 @@ async function restoreCp(id) {
 }
 
 async function togglePolicy(which) {
-  const body = which === 'ro' ? { readOnlyMode: !state.readOnlyMode } : { disableShell: !state.disableShell };
+  let body;
+  if (which === 'ro') body = { readOnlyMode: !state.readOnlyMode };
+  else if (which === 'sh') body = { disableShell: !state.disableShell };
+  else if (which === 'fg') body = { allowForegroundInput: !state.allowForegroundInput };
   const r = await fetch('/api/policy', { method:'POST', headers:{'Content-Type':'application/json'}, body:JSON.stringify(body) });
   if (!r.ok) { toast('更新策略失败', true); return; }
-  toast('安全策略已生效');
+  toast(which === 'fg' ? (!state.allowForegroundInput ? '已解锁前台物理键鼠（请注意安全）' : '已开启后台零打扰保护（锁定前台物理键鼠）') : '安全策略已生效');
   loadStatus(); loadLogs();
 }
 
@@ -1404,15 +1462,117 @@ async function deleteMedia(token) {
   loadMedia(); loadStatus();
 }
 
+let sbLive = true;
+let sbCanvasW = 1440, sbCanvasH = 900;
+
+function toggleSandboxLive() {
+  sbLive = !sbLive;
+  const btn = document.getElementById('btnSbLive');
+  if (btn) btn.textContent = sbLive ? '暂停实时画面' : '恢复实时画面';
+}
+
+async function refreshSandboxFrame(force) {
+  if (activeView !== 'sandbox' && !force) return;
+  try {
+    const st = await (await fetch('/api/sandbox/status')).json();
+    const ns = document.getElementById('navSbCnt');
+    if (ns) ns.textContent = st.windowCount || 0;
+    const stTxt = document.getElementById('sbStatusTxt');
+    if (stTxt) stTxt.textContent = st.active ? `运行中 · ${st.windowCount || 0} 窗口 · ${st.processCount || 0} 进程` : '待命（零占用）';
+    const wList = document.getElementById('sbWinList');
+    const wins = st.windows || [];
+    if (wList) {
+      wList.innerHTML = wins.length
+        ? wins.map(w => `<div style="padding:6px 8px;border-radius:8px;background:var(--glass-soft);border:1px solid var(--border)"><div style="font-weight:700;color:var(--ink);word-break:break-all">${esc(w.title)}</div><div class="mono" style="font-size:11px;color:var(--ink-3)">${esc(w.process)} · PID ${w.pid} · ${w.width}×${w.height}</div></div>`).join('')
+        : '暂无活动窗口';
+    }
+    const hint = document.getElementById('sbEmptyHint');
+    if (hint) hint.style.display = wins.length ? 'none' : 'block';
+    if (st.active || force) {
+      const resp = await fetch('/api/sandbox/frame?t=' + Date.now());
+      if (resp.ok) {
+        sbCanvasW = parseInt(resp.headers.get('X-Canvas-Width') || '1440', 10) || 1440;
+        sbCanvasH = parseInt(resp.headers.get('X-Canvas-Height') || '900', 10) || 900;
+        const blob = await resp.blob();
+        const img = document.getElementById('sbFrameImg');
+        if (img) {
+          if (img._objUrl) URL.revokeObjectURL(img._objUrl);
+          img._objUrl = URL.createObjectURL(blob);
+          img.src = img._objUrl;
+          img.style.display = 'block';
+        }
+      }
+    }
+  } catch (e) {}
+}
+
+async function openFloatingPip() {
+  if ('documentPictureInPicture' in window) {
+    try {
+      const pipWin = await window.documentPictureInPicture.requestWindow({ width: 500, height: 700 });
+      pipWin.document.body.style.margin = '0';
+      pipWin.document.body.style.background = '#0b1020';
+      const ifr = pipWin.document.createElement('iframe');
+      ifr.src = '/live';
+      ifr.style.cssText = 'border:0;width:100vw;height:100vh;display:block;';
+      pipWin.document.body.appendChild(ifr);
+      toast('已弹出置顶悬浮监视窗（可贴在 Gemini 网页右侧实时观看与接管）');
+      return;
+    } catch (e) {}
+  }
+  window.open('/live', 'gemini_live_monitor', 'width=520,height=740,menubar=no,toolbar=no,location=no,status=no');
+}
+
+async function openExtensionFolder() {
+  const r = await fetch('/api/open-extension-dir', { method: 'POST' });
+  if (!r.ok) { toast('未找到扩展目录：' + await r.text(), true); return; }
+  toast('已打开扩展目录！在浏览器访问 chrome://extensions → 开启开发者模式 → 加载已解压的扩展程序即可');
+}
+
+async function launchSandboxBrowser() {
+  const r = await fetch('/api/sandbox/launch-browser', {
+    method: 'POST', headers: {'Content-Type':'application/json'},
+    body: JSON.stringify({ url: 'https://www.bing.com' })
+  });
+  if (!r.ok) { toast('启动失败：' + await r.text(), true); return; }
+  toast('已在隔离桌面静默启动 Chrome（零前台打扰）');
+  setTimeout(() => refreshSandboxFrame(true), 1200);
+}
+
+async function closeSandboxAll() {
+  const r = await fetch('/api/sandbox/close-all', { method: 'POST' });
+  const d = await r.json();
+  toast(`已清空隔离桌面（结束 ${d.killed || 0} 个进程）`);
+  refreshSandboxFrame(true); loadStatus();
+}
+
+async function clickSandboxCanvas(ev) {
+  const img = document.getElementById('sbFrameImg');
+  if (!img || !img.clientWidth || !img.clientHeight) return;
+  const rect = img.getBoundingClientRect();
+  const x = Math.round(((ev.clientX - rect.left) / rect.width) * sbCanvasW);
+  const y = Math.round(((ev.clientY - rect.top) / rect.height) * sbCanvasH);
+  await fetch('/api/sandbox/interact', {
+    method: 'POST', headers: {'Content-Type':'application/json'},
+    body: JSON.stringify({ action: 'click', x, y })
+  });
+  setTimeout(() => refreshSandboxFrame(true), 250);
+}
+
 async function refreshAll(show) {
   await Promise.all([loadStatus(), loadLogs(), loadCheckpoints()]);
   if (activeView === 'tools') await loadTools();
   if (activeView === 'media') await loadMedia();
+  if (activeView === 'sandbox') await refreshSandboxFrame(true);
   if (show) toast('状态与日志已同步');
 }
 
 refreshAll(false);
-setInterval(() => { loadStatus(); if (!paused) loadLogs(); }, 3000);
+setInterval(() => {
+  loadStatus();
+  if (!paused) loadLogs();
+  if (activeView === 'sandbox' && sbLive) refreshSandboxFrame(false);
+}, 2500);
 </script>
 </body>
 </html>

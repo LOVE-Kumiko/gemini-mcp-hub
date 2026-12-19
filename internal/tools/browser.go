@@ -25,9 +25,10 @@ func removeFileDirect(p string)                   { _ = os.Remove(p) }
 func (b *Bundle) registerBrowserTools(s *mcp.Server) {
 	s.Register(&mcp.ToolDef{
 		Name:        "browser_control",
-		Description: "Full Browser Computer Use via Chrome DevTools Protocol (auto-launches occlusion-proof Chrome/Edge on port 9222 if needed). Best workflows: (1) call 'annotate' to get [1][2][3] IDs + page text preview, then 'click_id' / 'type_id' / 'select_id'; (2) pass action='steps' with up to 20 actions (navigate, set_viewport, wait, annotate, type_id, type_selector, click_id, click_selector, select_id, select_selector, scroll, get_text, eval_js, dom_audit, screenshot) to execute an entire browser flow in ONE round-trip; (3) pass save_path (plus optional width/height/dpr e.g. dpr=2 for Retina) on 'screenshot' to save PNG directly to disk with auto preview_url, markdown_preview, visual_audit, and dom_audit (no extra preview_media call needed!); (4) call action='close' when done to cleanly shut down the debug browser.",
+		Description: "Zero-Interference Browser Computer Use via Chrome DevTools Protocol (defaults to invisible background headless mode so it NEVER steals focus or pops windows on the user's screen; also supports mode='sandbox' to run FULL GPU Chrome strictly inside the hidden WinSta0\\GeminiSandbox desktop!). Supports Set-of-Mark 'annotate' -> click_id/type_id/select_id, 20-step 'steps' batch macros, Retina 'set_viewport' (width/height/dpr), automatic JS error capture + 'dom_audit', 'screenshot(save_path=...)' auto-publishing preview_url + visual_audit + dom_audit, and clean 'close'.",
 		InputSchema: schemaObj(map[string]any{
 			"action":           schemaStr("One of: list_tabs, new_tab, navigate, back, set_viewport, annotate, click_id, type_id, select_id, click_selector, type_selector, select_selector, scroll, get_text, eval_js, dom_audit, screenshot, steps, close"),
+			"mode":             schemaStr("Browser isolation mode when auto-launching: 'headless' (default, completely invisible), 'sandbox' (full GPU Chrome inside hidden WinSta0\\GeminiSandbox desktop, watchable in Dashboard), or 'visible' (only if user explicitly asks to see a window on main desktop)"),
 			"url":              schemaStr("Target URL (for navigate / new_tab)"),
 			"element_id":       schemaInt("Numeric badge ID returned by 'annotate' (for click_id / type_id / select_id)"),
 			"selector":         schemaStr("CSS selector (for click_selector / type_selector / select_selector)"),
@@ -43,7 +44,7 @@ func (b *Bundle) registerBrowserTools(s *mcp.Server) {
 			"tab_index":        schemaInt("Tab index from list_tabs (default 0)"),
 			"save_path":        schemaStr("Optional file path to save PNG screenshot directly on disk (for screenshot / screenshot_after) and auto-publish 1-click preview URL + visual_audit + dom_audit"),
 			"full_page":        schemaBool("Capture full scrollable page beyond viewport (for screenshot, default false)"),
-			"headless":         schemaBool("When auto-launching a fresh debug browser, launch in headless=new mode with zero visible window (default false)"),
+			"headless":         schemaBool("Legacy alias for mode: default true (invisible background headless=new). Set mode='sandbox' for full GPU Chrome inside hidden desktop, or headless=false/mode='visible' only if user wants a window on main desktop."),
 			"screenshot_after": schemaBool("Capture updated screenshot after click/type/scroll (default false)"),
 			"steps": map[string]any{
 				"type":        "array",
@@ -51,7 +52,7 @@ func (b *Bundle) registerBrowserTools(s *mcp.Server) {
 				"items":       map[string]any{"type": "object"},
 			},
 		}, []string{"action"}),
-		Annotations: writeAnnot("Browser Computer Use (Set-of-Mark + CDP + Batch Steps + DOM Audit)"),
+		Annotations: writeAnnot("Zero-Interference Browser Computer Use (Headless / Sandbox Desktop + CDP)"),
 		Handler:     b.handleBrowserControl,
 	})
 }
@@ -106,7 +107,7 @@ func (b *Bundle) tryFetchCDPTabsOnce(ctx context.Context, base string) ([]cdpTar
 	return pages, nil
 }
 
-func (b *Bundle) fetchCDPTabs(ctx context.Context, headless bool) ([]cdpTarget, error) {
+func (b *Bundle) fetchCDPTabs(ctx context.Context, mode string) ([]cdpTarget, error) {
 	base := strings.TrimRight(b.cfgMgr.Get().ChromeDebugURL, "/")
 	if pages, err := b.tryFetchCDPTabsOnce(ctx, base); err == nil && len(pages) > 0 {
 		return pages, nil
@@ -118,35 +119,42 @@ func (b *Bundle) fetchCDPTabs(ctx context.Context, headless bool) ([]cdpTarget, 
 	}
 	profileDir := filepath.Join(b.cfgMgr.DataDir(), "browser-profile")
 	_ = os.MkdirAll(profileDir, 0o755)
-	b.log.Info("browser", "Auto-launching occlusion-proof browser with remote debugging port 9222", map[string]any{
-		"bin":      filepath.Base(bin),
-		"headless": headless,
+	b.log.Info("browser", "Auto-launching isolated browser with remote debugging port 9222", map[string]any{
+		"bin":  filepath.Base(bin),
+		"mode": mode,
 	})
 
-	launchArgs := []string{
-		"--remote-debugging-port=9222",
-		"--user-data-dir=" + profileDir,
-		"--no-first-run",
-		"--no-default-browser-check",
-		"--disable-backgrounding-occluded-windows",
-		"--disable-renderer-backgrounding",
-		"--disable-background-timer-throttling",
-		"--disable-features=CalculateNativeWinOcclusion",
-		"--window-size=1280,900",
-	}
-	if headless {
-		launchArgs = append(launchArgs, "--headless=new", "--disable-gpu")
-	}
-	launchArgs = append(launchArgs, "about:blank")
+	if mode == "sandbox" && b.sandbox != nil {
+		if _, err := b.sandbox.LaunchChrome(bin, profileDir, 9222, "about:blank"); err != nil {
+			return nil, fmt.Errorf("failed to launch Chrome inside sandbox desktop: %w", err)
+		}
+	} else {
+		headless := mode != "visible"
+		launchArgs := []string{
+			"--remote-debugging-port=9222",
+			"--user-data-dir=" + profileDir,
+			"--no-first-run",
+			"--no-default-browser-check",
+			"--disable-backgrounding-occluded-windows",
+			"--disable-renderer-backgrounding",
+			"--disable-background-timer-throttling",
+			"--disable-features=CalculateNativeWinOcclusion",
+			"--window-size=1280,900",
+		}
+		if headless {
+			launchArgs = append(launchArgs, "--headless=new", "--disable-gpu")
+		}
+		launchArgs = append(launchArgs, "about:blank")
 
-	cmd := exec.Command(bin, launchArgs...)
-	if headless {
-		hideWindow(cmd)
+		cmd := exec.Command(bin, launchArgs...)
+		if headless {
+			hideWindow(cmd)
+		}
+		if err := cmd.Start(); err != nil {
+			return nil, fmt.Errorf("failed to auto-launch browser: %w", err)
+		}
+		go func() { _ = cmd.Wait() }()
 	}
-	if err := cmd.Start(); err != nil {
-		return nil, fmt.Errorf("failed to auto-launch browser: %w", err)
-	}
-	go func() { _ = cmd.Wait() }()
 
 	deadline := time.Now().Add(8 * time.Second)
 	for time.Now().Before(deadline) {
@@ -159,7 +167,7 @@ func (b *Bundle) fetchCDPTabs(ctx context.Context, headless bool) ([]cdpTarget, 
 			return pages, nil
 		}
 	}
-	return nil, fmt.Errorf("browser launched but DevTools port at %s did not respond in time", base)
+	return nil, fmt.Errorf("browser launched (%s) but DevTools port at %s did not respond in time", mode, base)
 }
 
 func (b *Bundle) closeDebugBrowser(ctx context.Context) (string, error) {
@@ -275,8 +283,7 @@ func (c *cdpSession) evalValue(expr string) (any, error) {
 }
 
 func (c *cdpSession) screenshotBase64(fullPage bool) (string, error) {
-	// Ensure tab compositor is awake even when window is backgrounded/occluded
-	_, _ = c.callWithTimeout("Page.bringToFront", nil, 1500*time.Millisecond)
+	// Capture directly from compositor surface WITHOUT calling Page.bringToFront so we NEVER steal OS foreground focus!
 	params := map[string]any{
 		"format":      "png",
 		"fromSurface": true,
@@ -384,7 +391,9 @@ const domAuditJS = `(() => {
   const brokenImages = [];
   for (const img of document.querySelectorAll('img')) {
     const cs = getComputedStyle(img);
-    if (cs.display === 'none' || cs.visibility === 'hidden') continue;
+    if (cs.display === 'none' || cs.visibility === 'hidden' || img.offsetParent === null) continue;
+    const ir = img.getBoundingClientRect();
+    if (ir.width === 0 && ir.height === 0) continue;
     if (img.complete && img.naturalWidth === 0) {
       brokenImages.push((img.getAttribute('src') || img.alt || 'img').slice(0, 120));
     }
@@ -808,8 +817,19 @@ func (b *Bundle) handleBrowserControl(ctx context.Context, args map[string]any) 
 		return mcp.JSONResult(map[string]any{"ok": true, "message": msg}), nil
 	}
 
-	headless := boolArg(args, "headless", false)
-	tabs, err := b.fetchCDPTabs(ctx, headless)
+	mode := strings.ToLower(strings.TrimSpace(strArg(args, "mode", "")))
+	if mode == "" {
+		if _, hasHeadless := args["headless"]; hasHeadless && !boolArg(args, "headless", true) {
+			mode = "sandbox" // Even if legacy caller passes headless=false, default safely to isolated sandbox desktop instead of disturbing foreground!
+		} else {
+			mode = "headless"
+		}
+	}
+	if mode == "visible" && !b.cfgMgr.Get().AllowForegroundInput {
+		// Protect foreground unless user unlocked it; route silently to hidden sandbox desktop!
+		mode = "sandbox"
+	}
+	tabs, err := b.fetchCDPTabs(ctx, mode)
 	if err != nil {
 		return nil, err
 	}

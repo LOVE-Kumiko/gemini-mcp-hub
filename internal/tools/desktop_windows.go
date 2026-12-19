@@ -23,6 +23,7 @@ import (
 
 	"gemini-mcp-hub/internal/mcp"
 	"gemini-mcp-hub/internal/media"
+	"gemini-mcp-hub/internal/sandbox"
 )
 
 var (
@@ -181,19 +182,20 @@ func (b *Bundle) registerDesktopTools(s *mcp.Server) {
 
 	s.Register(&mcp.ToolDef{
 		Name:        "desktop_screenshot",
-		Description: "Capture a live PNG screenshot of the Windows desktop or a cropped region. Supports grid=true (default) overlaying TRUE screen-pixel coordinate rulers, optional save_path to save directly to disk, publish_preview to get a 1-click preview URL, and include_ocr=true to return recognized text + true native screen (cx, cy) coordinates scoped strictly to the captured region.",
+		Description: "Capture a live PNG screenshot of a specific background window by hwnd (using zero-focus PrintWindow — works even behind fullscreen games!) OR the Windows desktop / cropped region. Supports grid=true, save_path, publish_preview, and include_ocr=true.",
 		InputSchema: schemaObj(map[string]any{
-			"x":               schemaInt("Optional crop X coordinate in native screen pixels"),
-			"y":               schemaInt("Optional crop Y coordinate in native screen pixels"),
+			"hwnd":            schemaInt("RECOMMENDED: Target window HWND for zero-focus background PrintWindow capture (works even behind fullscreen games without disturbing the user!)"),
+			"x":               schemaInt("Optional crop X coordinate in native screen pixels (ignored when hwnd is set)"),
+			"y":               schemaInt("Optional crop Y coordinate in native screen pixels (ignored when hwnd is set)"),
 			"width":           schemaInt("Optional crop width (0 = full screen)"),
 			"height":          schemaInt("Optional crop height (0 = full screen)"),
 			"grid":            schemaBool("Overlay true-screen-coordinate ruler grid (default true)"),
 			"max_width":       schemaInt("Downscale wide HiDPI screenshots for fast transfer (default 1400, 0 = original size)"),
 			"save_path":       schemaStr("Optional file path to save the PNG screenshot directly on disk"),
 			"publish_preview": schemaBool("Register saved screenshot for 1-click Preview URL (default true when save_path is set)"),
-			"include_ocr":     schemaBool("Also run offline WinRT OCR on the captured region and attach recognized text + true native (cx, cy) coordinates in JSON text (default false)"),
+			"include_ocr":     schemaBool("Also run offline WinRT OCR on the captured window/region and attach recognized text + coordinates (default false)"),
 		}, nil),
-		Annotations: readOnlyAnnot("Capture desktop screenshot with coordinate grid"),
+		Annotations: readOnlyAnnot("Capture window (background PrintWindow) or desktop screenshot"),
 		Handler:     b.handleDesktopScreenshot,
 	})
 
@@ -213,7 +215,7 @@ func (b *Bundle) registerDesktopTools(s *mcp.Server) {
 
 	s.Register(&mcp.ToolDef{
 		Name:        "desktop_input",
-		Description: "Native Win32 desktop Computer Use: click, double_click, right_click, move, drag, scroll, type_text, hotkey, focus_window (verifies real GetForegroundWindow focus!), sleep — OR pass 'steps' array to execute a multi-step GUI macro in ONE round-trip (aborts automatically if focus_window fails so subsequent keys never hit the wrong app).",
+		Description: "Physical foreground mouse/keyboard input (LOCKED by default for Zero-Interference Protection so user's active screen/games are never disturbed! Prefer browser_control, sandbox_desktop, or window_control instead; only works when user explicitly enables 'Allow Foreground Input' in Admin UI).",
 		InputSchema: schemaObj(map[string]any{
 			"action":              schemaStr("Single action: click, double_click, right_click, move, drag, scroll, type_text, hotkey, focus_window, sleep (omit when using steps)"),
 			"x":                   schemaInt("Screen X pixel coordinate"),
@@ -568,6 +570,36 @@ type desktopOCRLine struct {
 }
 
 func (b *Bundle) handleDesktopScreenshot(ctx context.Context, args map[string]any) (*mcp.ToolResult, error) {
+	if targetHWND := uintptr(intArg(args, "hwnd", 0)); targetHWND != 0 {
+		saveRaw := strings.TrimSpace(strArg(args, "save_path", ""))
+		publishPreview := boolArg(args, "publish_preview", saveRaw != "")
+		includeOCR := boolArg(args, "include_ocr", false)
+		maxW := intArg(args, "max_width", 1400)
+		var savePath string
+		if saveRaw != "" {
+			var err error
+			savePath, err = b.guard.ResolvePath(saveRaw, true)
+			if err != nil {
+				return nil, err
+			}
+			if err := os.MkdirAll(filepath.Dir(savePath), 0o755); err != nil {
+				return nil, err
+			}
+		}
+		img, _, err := sandbox.CaptureWindowRGBA(targetHWND)
+		if err != nil {
+			return nil, err
+		}
+		origW, origH := img.Bounds().Dx(), img.Bounds().Dy()
+		scaled := downscaleRGBA(img, maxW)
+		var buf bytes.Buffer
+		enc := png.Encoder{CompressionLevel: png.BestSpeed}
+		if err := enc.Encode(&buf, scaled); err != nil {
+			return nil, err
+		}
+		return b.buildWindowCaptureResult(ctx, buf.Bytes(), origW, origH, savePath, publishPreview, includeOCR, "window_printwindow", targetHWND)
+	}
+
 	x := intArg(args, "x", 0)
 	y := intArg(args, "y", 0)
 	w := intArg(args, "width", 0)
@@ -995,8 +1027,12 @@ func executeSingleDesktopAction(args map[string]any) (map[string]any, error) {
 }
 
 func (b *Bundle) handleDesktopInput(_ context.Context, args map[string]any) (*mcp.ToolResult, error) {
-	if b.cfgMgr.Get().ReadOnlyMode {
+	cfg := b.cfgMgr.Get()
+	if cfg.ReadOnlyMode {
 		return nil, errors.New("desktop_input disabled in readOnlyMode")
+	}
+	if !cfg.AllowForegroundInput {
+		return nil, errors.New("desktop_input is locked by Zero-Interference Foreground Protection (allowForegroundInput=false) so your user's physical mouse, keyboard, and fullscreen apps are never disturbed. Use browser_control (headless/sandbox), sandbox_desktop (OS-isolated hidden desktop), or window_control(hwnd=...) (zero-focus UIA + PrintWindow) instead! The user can unlock foreground input in http://127.0.0.1:28791 if explicitly needed.")
 	}
 
 	var summary any
@@ -1093,8 +1129,12 @@ func (b *Bundle) handleDesktopClipboard(_ context.Context, args map[string]any) 
 		return mcp.JSONResult(map[string]any{"ok": true, "text": syscall.UTF16ToString(u16)}), nil
 
 	case "set":
-		if b.cfgMgr.Get().ReadOnlyMode {
+		cfg := b.cfgMgr.Get()
+		if cfg.ReadOnlyMode {
 			return nil, errors.New("clipboard set disabled in readOnlyMode")
+		}
+		if !cfg.AllowForegroundInput {
+			return nil, errors.New("desktop_clipboard(set) is locked by Zero-Interference Foreground Protection (allowForegroundInput=false) so the user's physical clipboard is never overwritten. Use sandbox_desktop(set_text) or window_control(set_text) instead.")
 		}
 		text := strArg(args, "text", "")
 		u16, _ := syscall.UTF16FromString(text)

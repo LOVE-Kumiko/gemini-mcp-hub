@@ -19,9 +19,10 @@ type Config struct {
 	RelayAdminToken     string   `json:"relayAdminToken"`
 	AllowedRoots        []string `json:"allowedRoots"`
 	DefaultWorkspaceDir string   `json:"defaultWorkspaceDir"`
-	ReadOnlyMode        bool     `json:"readOnlyMode"`
-	DisableShell        bool     `json:"disableShell"`
-	SecretShield        bool     `json:"secretShield"`
+	ReadOnlyMode         bool     `json:"readOnlyMode"`
+	DisableShell         bool     `json:"disableShell"`
+	AllowForegroundInput bool     `json:"allowForegroundInput"`
+	SecretShield         bool     `json:"secretShield"`
 	PreventSleep        bool     `json:"preventSleep"`
 	AgyPath             string   `json:"agyPath"`
 	AgyDefaultModel     string   `json:"agyDefaultModel"`
@@ -69,9 +70,10 @@ func DefaultConfig(baseDir string) *Config {
 		RelayAdminToken:     "",
 		AllowedRoots:        roots,
 		DefaultWorkspaceDir: defaultDir,
-		ReadOnlyMode:        false,
-		DisableShell:        false,
-		SecretShield:        true,
+		ReadOnlyMode:         false,
+		DisableShell:         false,
+		AllowForegroundInput: false,
+		SecretShield:         true,
 		PreventSleep:        false,
 		AgyPath:             filepath.Join(localAppData, "agy", "bin", "agy.exe"),
 		AgyDefaultModel:     "",

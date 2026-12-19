@@ -1,0 +1,31 @@
+{
+  "manifest_version": 3,
+  "name": "Gemini MCP Hub · Computer Use Side Panel",
+  "version": "1.0.0",
+  "description": "Watch and take over Gemini's background browser & isolated desktop live in a native right-hand Chrome/Edge Side Panel (zero foreground interference).",
+  "permissions": ["sidePanel"],
+  "host_permissions": ["http://127.0.0.1:28791/*"],
+  "icons": {
+    "128": "icon.png"
+  },
+  "action": {
+    "default_title": "打开 Gemini Computer Use 实时侧边栏 (Alt+G)",
+    "default_icon": {
+      "128": "icon.png"
+    }
+  },
+  "side_panel": {
+    "default_path": "sidepanel.html"
+  },
+  "background": {
+    "service_worker": "background.js"
+  },
+  "commands": {
+    "_execute_action": {
+      "suggested_key": {
+        "default": "Alt+G"
+      },
+      "description": "Toggle Gemini Computer Use Live Side Panel"
+    }
+  }
+}

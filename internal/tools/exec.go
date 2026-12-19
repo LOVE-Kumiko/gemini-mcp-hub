@@ -797,6 +797,9 @@ func (b *Bundle) handleManageProcess(ctx context.Context, args map[string]any) (
 			}
 		}
 		showWin := boolArg(args, "show_window", false)
+		if showWin && !cfg.AllowForegroundInput {
+			return nil, errors.New("show_window=true on the user's foreground desktop is blocked by Zero-Interference Protection (allowForegroundInput=false). Use sandbox_desktop(action='launch') to run GUI apps invisibly inside WinSta0\\GeminiSandbox instead!")
+		}
 		logFileRaw := strings.TrimSpace(strArg(args, "log_file", ""))
 		waitPort := intArg(args, "wait_port", 0)
 		waitMs := intArg(args, "wait_ms", 0)

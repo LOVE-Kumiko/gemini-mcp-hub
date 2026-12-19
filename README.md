@@ -11,8 +11,8 @@
 **零依赖 Go 原生单文件 · 让网页版 / 桌面端 / 手机端 Gemini 拥有本机全能开发与 Computer Use 能力**
 
 <p>
-  仅 <strong>~8.7 MB</strong> 单文件 · 待机内存 <strong>&lt; 2 MB</strong> · 内置免费永久 Cloudflare Workers 隧道<br/>
-  30 个原生本地工具 · 本地图片/视频自检与一键预览 · Windows 系统托盘 + 实时日志控制台
+  仅 <strong>~9.3 MB</strong> 单文件 · 待机内存 <strong>&lt; 2 MB</strong> · 内置免费永久 Cloudflare Workers 隧道<br/>
+  32 个原生本地工具 · 零打扰内核隔离桌面 + 实时侧边栏监视器 · 图片/视频自检与一键预览
 </p>
 
 <p>
@@ -33,9 +33,13 @@
   <img src="./docs/screenshots/dashboard-light.png" alt="Gemini MCP Hub 本机控制台 - 浅色模式" width="100%" />
 </p>
 
-| 夜间深色主题（Dark Mode） | 30 项原生技能矩阵 & 目录白名单 |
+| 夜间深色主题（Dark Mode） | 32 项原生技能矩阵 & 目录白名单 |
 | :---: | :---: |
 | <img src="./docs/screenshots/dashboard-dark.png" alt="Gemini MCP Hub 本机控制台 - 深色模式" width="100%" /> | <img src="./docs/screenshots/tools-grid.png" alt="Gemini MCP Hub 技能矩阵与目录白名单" width="100%" /> |
+
+<p align="center">
+  <img src="./docs/screenshots/sandbox-live.png" alt="AI 独立隔离桌面实时画面与侧边栏监视器" width="100%" />
+</p>
 
 ---
 
@@ -47,12 +51,12 @@
 
 | 特性 | 传统脚本/Node 桥接方案 | **Gemini MCP Hub (Go Native)** |
 | :--- | :--- | :--- |
-| **部署体积** | 60–150 MB（含运行时、`node_modules`、`cloudflared`） | **~8.7 MB 单文件 `.exe`，零外部依赖** |
+| **部署体积** | 60–150 MB（含运行时、`node_modules`、`cloudflared`） | **~9.3 MB 单文件 `.exe`，零外部依赖** |
 | **常驻进程** | 2–3 个进程，占用 40–150 MB 内存 | **1 个原生进程，待机 < 2 MB / 活跃 ~6 MB** |
 | **永久公网地址** | 临时隧道重启即失效，或需购买独立域名 | **内置 Cloudflare Workers Free + SQLite DO 永久固定 `*.workers.dev`** |
 | **长命令执行** | 超过云端 ~60s 超时直接断连报错 | **25 秒自动转静默后台 + `job_status` 平滑跟踪，永不超时** |
-| **桌面操控性能** | 频繁拉起 PowerShell 耗时数百毫秒 | **原生 Win32 DLL 系统调用（窗口枚举 ~1 ms、GDI 坐标网格截屏 ~80 ms）** |
-| **排障与安全** | 控制台黑盒、无回滚 | **双格式 5MB×5 自动轮转日志 + 一键检查点回滚 + 目录白名单 + 一键换锁** |
+| **零打扰 Computer Use** | 全局抢前台键鼠，直接打断用户游戏/工作 | **内核级隐藏桌面 `WinSta0\GeminiSandbox` + 后台 UIA/`PrintWindow` + 默认无头/沙盒浏览器，前台物理 0 干扰** |
+| **实时观看与接管** | 后台黑盒，需要登录/验证码时束手无策 | **Antigravity 同款 Chrome/Edge 原生侧边栏 (`Alt+G`) + 托盘悬浮小窗 + 置顶画中画，支持点击/打字接管与一键急停** |
 
 ---
 
@@ -71,18 +75,28 @@ flowchart LR
 
 ---
 
-## 30 个内置原生工具一览
+## 32 个内置原生工具一览
 
 | 分类 | 工具列表 | 核心亮点 |
 | :--- | :--- | :--- |
-| **文件与代码 (9)** | `list_dir` `read_file` `batch_read` `code_outline` `write_file` `edit_file` `find_files` `grep_search` `fs_manage` | 多核并发 `grep_search`；`read_file` 自动识别本地图片/视频并做视觉检视；写 `.ps1` 自动补 UTF-8 BOM；修改/删除前自动建检查点 |
-| **媒体自检与一键预览 (1)** | `preview_media` | 本地图片高清视觉自检、视频自动抽多帧时间轴分镜图与 `visual_audit` 像素+OCR 审计（覆写重渲自动清缓存）；同时生成 128 位令牌保护的**一键在线预览页**（支持 MP4 流式拖动播放、高清大图缩放、桌面/手机通用及本机一键定位文件夹） |
+| **文件与代码 (9)** | `list_dir` `read_file` `batch_read` `code_outline` `write_file` `edit_file` `find_files` `grep_search` `fs_manage` | 多核并发 `grep_search`；`read_file` 自动检视本地图片/视频；`.ps1` 自动补 UTF-8 BOM；并发零碰撞原子检查点与一键回滚 |
+| **媒体自检与一键预览 (1)** | `preview_media` | 本地图片高清视觉自检、视频多帧分镜 `visual_audit` 像素+OCR 审计（覆写重渲自动 `?v=<mtime>` 清缓存）；128 位令牌保护的**一键在线预览页**（支持 MP4 流式拖动与本机一键定位文件夹） |
 | **连招与记忆 (4)** | `project_bootstrap` `run_pipeline` `edit_and_verify` `local_memory` | 1 步摸清项目；1 次往返本机零延迟连跑 10 步；改码后自动跑测试、失败自动回滚；跨对话持久记忆 |
 | **Git (2)** | `git_inspect` `git_action` | 非交互式安全查看状态/Diff/日志，支持 `init -b`、一步 `checkout -b`、`branch -M`、自动补齐作者信息提交与推送 |
-| **终端与系统 (6)** | `run_shell` `job_status` `terminal_session` `run_script` `system_inspect` `manage_process` | 25s 自动转静默后台防云端超时；全链路 UTF-8；持久有状态 PowerShell 会话；`manage_process` 支持端口过滤、`show_window`、日志捕获与 `wait_port` 启动就绪/崩溃探测 |
-| **桌面 Computer Use (5)** | `desktop_list_windows` `desktop_screenshot` `desktop_ocr_find` `desktop_input` `desktop_clipboard` | 原生 Win32 毫秒级窗口列表（含前台/最小化/Z 序）、真焦点校验与失焦自动熔断连招、裁剪区限定离线 UTF-8 WinRT OCR 与坐标网格截屏 |
-| **浏览器 Computer Use (1)** | `browser_control` | 纯 Go CDP 反节流极速操控；支持 **Set-of-Mark `[1][2][3]`**、20 步 `steps` 连招（含 `<select>` 下拉选择、Retina `dpr`/移动端视口模拟）、自动捕获 JS 报错与 **DOM 布局溢出审计（`dom_audit`）**、`screenshot(save_path)` 一键预览及 `close` 零残留关闭 |
+| **终端与系统 (6)** | `run_shell` `job_status` `terminal_session` `run_script` `system_inspect` `manage_process` | 25s 自动转静默后台防云端超时；全链路 UTF-8；持久有状态 PowerShell 会话；`manage_process` 支持端口过滤、`log_file` 日志捕获与 `wait_port` 启动就绪/崩溃探测 |
+| **零打扰后台桌面与隔离沙盒 (7)** | `sandbox_desktop` `window_control` `desktop_list_windows` `desktop_screenshot` `desktop_ocr_find` `desktop_input` `desktop_clipboard` | **`sandbox_desktop`** 在 Windows 内核隐藏桌面 `WinSta0\GeminiSandbox` 中独立运行真实 GUI 软件与完整 GPU Chrome（0 前台打扰）；**`window_control`** 通过 Windows UI Automation + `PrintWindow` 静默读写/截屏被遮挡的后台窗口；物理 `desktop_input` 与剪贴板写入默认上锁防打扰 |
+| **浏览器 Computer Use (1)** | `browser_control` | 默认 `mode="headless"` 完全静默无窗，并支持 **`mode="sandbox"`** 在隐藏桌面运行真 GPU Chrome；支持 **Set-of-Mark `[1][2][3]`**、20 步 `steps` 连招（含 `<select>` 下拉选择、2x Retina `dpr` 视口模拟）、自动捕获 JS 报错与 **`dom_audit`**、`screenshot(save_path)` 一键预览及 `close` 零残留关闭 |
 | **派活与排障 (2)** | `dispatch_antigravity` `hub_logs` | 可选把大型工程异步派发给本机 CLI 代理后台执行；随时查询带 `req_id` 与耗时的结构化运行日志 |
+
+---
+
+## 像 Antigravity 一样实时观看与接管（3 种入口）
+
+在 Gemini 网页版后台运行浏览器或隔离桌面时，无需切换前台，你可以随时打开统一实时监视器（`http://127.0.0.1:28791/live`，约 4–5 FPS MJPEG 推流，关闭即 0% CPU，支持**直接点击、滚轮、中文打字接管登录/验证码与一键急停**）：
+
+1. **Chrome / Edge 原生侧边栏扩展（最像 Antigravity）**：在控制台「隔离桌面」页点 **「安装浏览器侧边栏扩展」**（程序自动释放内置扩展并打开目录），到 `chrome://extensions`（或 `edge://extensions`）开启开发者模式 → 加载已解压的扩展程序；在 `gemini.google.com` 按 **`Alt + G`** 即可在右侧滑出实时侧边栏！
+2. **托盘一键弹出独立监视小窗（零扩展）**：右键右下角 Gemini娘托盘图标 → **「打开后台监视小窗」**。
+3. **浏览器一键置顶画中画（Document PiP）**：在控制台「隔离桌面」页或 `/live` 页面点击 **「画中画」**，弹出始终置顶的悬浮小窗。
 
 ---
 

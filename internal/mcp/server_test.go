@@ -20,6 +20,7 @@ import (
 	"gemini-mcp-hub/internal/logger"
 	"gemini-mcp-hub/internal/mcp"
 	"gemini-mcp-hub/internal/media"
+	"gemini-mcp-hub/internal/sandbox"
 	"gemini-mcp-hub/internal/security"
 	"gemini-mcp-hub/internal/tools"
 )
@@ -47,16 +48,19 @@ func TestMCPCoreWorkflowAndSecurity(t *testing.T) {
 
 	guard := security.NewGuard(cfgMgr)
 	mediaStore := media.NewStore(cfgMgr, log, guard)
+	sbMgr := sandbox.New(log)
+	defer sbMgr.Close()
 	srv := mcp.NewServer(cfgMgr, log, guard)
 	defer srv.Close()
 	srv.SetMediaHandler(mediaStore)
 	bundle := tools.NewBundle(cfgMgr, log, guard)
 	bundle.SetMediaStore(mediaStore)
+	bundle.SetSandboxManager(sbMgr)
 	bundle.RegisterAll(srv)
 	defer bundle.Shutdown()
 
-	if srv.ToolCount() != 30 {
-		t.Fatalf("expected 30 tools, got %d", srv.ToolCount())
+	if srv.ToolCount() != 32 {
+		t.Fatalf("expected 32 tools, got %d", srv.ToolCount())
 	}
 
 	ts := httptest.NewServer(srv.Handler())
@@ -91,7 +95,7 @@ func TestMCPCoreWorkflowAndSecurity(t *testing.T) {
 	// 2. tools/list
 	listRes := callRPC("tools/list", map[string]any{})
 	toolsArr := listRes["result"].(map[string]any)["tools"].([]any)
-	if len(toolsArr) != 30 {
+	if len(toolsArr) != 32 {
 		t.Fatalf("tools/list returned %d tools", len(toolsArr))
 	}
 
@@ -314,10 +318,24 @@ func TestMCPCoreWorkflowAndSecurity(t *testing.T) {
 		t.Fatalf("unexpected git branches: %s", giTxt)
 	}
 
-	// 9. manage_process ports filter & start early-crash + log capture
+	// 9. manage_process ports filter & Zero-Interference Foreground Protection lock
 	mpPorts := callRPC("tools/call", map[string]any{"name": "manage_process", "arguments": map[string]any{"action": "ports", "port": 59999}})
 	mpTxt := mpPorts["result"].(map[string]any)["content"].([]any)[0].(map[string]any)["text"].(string)
 	if !strings.Contains(mpTxt, `"count": 0`) {
 		t.Fatalf("expected count=0 for unused port 59999, got %s", mpTxt)
+	}
+
+	// Default allowForegroundInput=false MUST block physical desktop_input, clipboard set, and foreground show_window=true
+	diLock := callRPC("tools/call", map[string]any{"name": "desktop_input", "arguments": map[string]any{"action": "move", "x": 10, "y": 10}})
+	if diLock["result"].(map[string]any)["isError"] != true {
+		t.Fatalf("expected desktop_input to be blocked when allowForegroundInput=false: %+v", diLock)
+	}
+	cbLock := callRPC("tools/call", map[string]any{"name": "desktop_clipboard", "arguments": map[string]any{"action": "set", "text": "blocked"}})
+	if cbLock["result"].(map[string]any)["isError"] != true {
+		t.Fatalf("expected desktop_clipboard(set) to be blocked when allowForegroundInput=false: %+v", cbLock)
+	}
+	swLock := callRPC("tools/call", map[string]any{"name": "manage_process", "arguments": map[string]any{"action": "start", "command": "notepad.exe", "show_window": true}})
+	if swLock["result"].(map[string]any)["isError"] != true {
+		t.Fatalf("expected manage_process(show_window=true) to be blocked when allowForegroundInput=false: %+v", swLock)
 	}
 }

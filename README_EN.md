@@ -11,8 +11,8 @@
 **Zero-Dependency Go Single-Binary MCP Server — Give Gemini Web, Desktop & Mobile Full Local Dev & Computer Use Capabilities on Windows**
 
 <p>
-  <strong>~8.7 MB</strong> single <code>.exe</code> · <strong>&lt; 2 MB</strong> idle RAM · Free permanent Cloudflare Workers tunnel<br/>
-  30 native local tools · Visual image/video self-check & 1-click preview · Windows System Tray + Local Mission Control UI
+  <strong>~9.3 MB</strong> single <code>.exe</code> · <strong>&lt; 2 MB</strong> idle RAM · Free permanent Cloudflare Workers tunnel<br/>
+  32 native local tools · Zero-interference isolated virtual desktop & live Side Panel · Visual self-check & 1-click preview
 </p>
 
 <p>
@@ -33,23 +33,27 @@
   <img src="./docs/screenshots/dashboard-light.png" alt="Gemini MCP Hub Dashboard - Light Mode" width="100%" />
 </p>
 
-| Dark Mode (Night Aurora) | 30 Native Tools & Directory Whitelist |
+| Dark Mode (Night Aurora) | 32 Native Tools & Directory Whitelist |
 | :---: | :---: |
 | <img src="./docs/screenshots/dashboard-dark.png" alt="Gemini MCP Hub Dashboard - Dark Mode" width="100%" /> | <img src="./docs/screenshots/tools-grid.png" alt="Gemini MCP Hub Tools Matrix & Allowed Roots" width="100%" /> |
+
+<p align="center">
+  <img src="./docs/screenshots/sandbox-live.png" alt="Isolated Virtual Desktop & Live Computer Use Side Panel" width="100%" />
+</p>
 
 ---
 
 ## Highlights
 
-- **Ultra-Lightweight Native Go Single Binary (~8.7 MB)**: No Node.js, no Python runtime, no Docker, no `cloudflared` binary required. Runs as **1 process** using **< 2 MB idle RAM** (~5–6 MB active).
+- **Ultra-Lightweight Native Go Single Binary (~9.3 MB)**: No Node.js, no Python runtime, no Docker, no WSL, no VM, no `cloudflared` binary required. Runs as **1 process** using **< 2 MB idle RAM** (~5–6 MB active).
 - **Free Permanent HTTPS URL (Zero Custom Domain Needed)**: Ships with a tiny Cloudflare Workers + SQLite Durable Object WebSocket relay (`cf-worker/`) that runs on the Cloudflare Free Plan and gives you a **permanent `*.workers.dev` URL** that never changes across reboots, with 15s keepalive ping for instant wake-from-sleep reconnect.
-- **30 Native High-Impact Tools**:
-  - **Files & Multi-Core Search (9)**: `list_dir`, `read_file` (automatically inspects local images & video storyboards too), `batch_read` (up to 10 files/call), `code_outline` (pure-Go symbol extractor), `write_file` (auto UTF-8 BOM for `.ps1`), `edit_file`, `find_files`, parallel `grep_search`, and `fs_manage` with automatic rollback checkpoints.
-  - **Visual Self-Check & 1-Click Media Preview (1)**: `preview_media` visually inspects local images or extracts a timestamped multi-frame storyboard contact sheet from local videos so Gemini actually *sees* its own output before replying — AND publishes a 128-bit token-gated Preview Page (`/v/<token>`, supporting HTTP Range MP4 streaming, lightbox zoom, and 1-click Explorer reveal on PC) so you can view images or play videos directly from Gemini's answer in one click!
-  - **Agentic Boosters (4)**: `project_bootstrap` (1-shot project tree + Git + manifests + memory), `run_pipeline` (up to 10 local steps in 1 round-trip), `edit_and_verify` (auto-rollback on test failure), and `local_memory` (persistent cross-chat `MEMORY.md`).
-  - **Auto-Backgrounding Execution & Process Management (6)**: `run_shell` & `run_script` finish synchronously if under 25s and **automatically background after 25s** returning a `job_id` so long builds never hit cloud 60s HTTP timeouts (`job_status` waits/tracks cleanly). Includes persistent UTF-8 `terminal_session`, `system_inspect`, and `manage_process` (with port filtering, `show_window` for visible GUI apps, `log_file` capture, and `wait_port` readiness/crash detection).
-  - **Desktop & Browser Computer Use (6)**: Native Win32 `desktop_list_windows` (~1 ms, with `is_foreground`, `is_minimized`, `z_order`), `desktop_screenshot` (coordinate ruler grid + `save_path` + `publish_preview` + region-scoped `include_ocr`), offline UTF-8 WinRT `desktop_ocr_find` (full-screen or region-scoped), `desktop_input` (20-step GUI macros with verified `focus_window` and `abort_on_focus_fail` safety), `desktop_clipboard`, and occlusion-proof pure-Go CDP `browser_control` (Set-of-Mark `[1][2][3]`, 20-step `steps` batch macros with `<select>` support, Retina `dpr` / responsive `set_viewport`, automatic JS console error capture & `dom_audit`, `screenshot(save_path)` 1-click preview, and clean `close`).
-  - **Git & Diagnostics (4)**: `git_inspect`, `git_action` (`init -b`, `checkout -b`, `branch -M`, auto-identity commits), optional local CLI dispatcher, and `hub_logs`.
+- **True Zero-Interference Background Computer Use & Live Side Panel (32 Tools)**:
+  - **OS-Kernel Isolated Virtual Desktop (`sandbox_desktop`)**: Runs real Windows GUI apps and full GPU Chrome strictly inside a hidden Windows Desktop (`WinSta0\GeminiSandbox`) with zero Docker/VM overhead — physically incapable of disturbing your foreground screen, mouse cursor, keyboard, clipboard, or fullscreen games!
+  - **Zero-Focus Background Window Control (`window_control`)**: Inspects and operates existing background windows (even occluded behind fullscreen apps) via Windows UI Automation (`Invoke`/`Value`/`Toggle`/`SelectionItem`/`Text`) and direct `PrintWindow(PW_RENDERFULLCONTENT)` capture. Physical `desktop_input` and clipboard overwrite are locked by default (`allowForegroundInput: false`).
+  - **Antigravity-Style Live Monitor & Takeover (`/live` + Chrome Side Panel + Tray Floating Window + Document PiP)**: Unified ~4–5 FPS MJPEG live stream (0% CPU when closed) that automatically follows your headless/sandbox browser or isolated desktop, with interactive click, wheel scroll, Unicode typing takeover, and 1-click emergency stop. Includes an embedded Manifest V3 Chrome/Edge Side Panel extension (`Alt+G`) extracted in 1 click from the single `.exe`!
+  - **Browser Computer Use (`browser_control`)**: Defaults to invisible `headless` mode plus `mode="sandbox"` (full GPU Chrome inside `WinSta0\GeminiSandbox`), Set-of-Mark `[1][2][3]`, 20-step `steps` batch macros with `<select>` support, 2x Retina `dpr` / responsive `set_viewport`, automatic JS console error capture & `dom_audit`, and clean `close`.
+  - **Files, Search, Checkpoints & Visual Preview (14)**: Parallel `grep_search`, `batch_read`, `code_outline`, collision-proof atomic rollback checkpoints, `project_bootstrap`, `run_pipeline`, `edit_and_verify`, `local_memory`, and `preview_media` (multi-frame video storyboards, pixel+OCR `visual_audit`, cache-busted 1-click preview pages).
+  - **Auto-Backgrounding Execution, Git & Diagnostics (10)**: `run_shell` & `run_script` (auto-background after 25s), `job_status`, stateful UTF-8 `terminal_session`, `manage_process` (port filtering, `log_file`, `wait_port` readiness/crash detection), `git_inspect`, `git_action` (`init -b`, `checkout -b`, `branch -M`), `dispatch_antigravity`, and `hub_logs`.
 - **Windows System Tray + Loopback Mission Control (`http://127.0.0.1:28791`)**: Live tunnel status, per-tool latency leaderboard, dual-format rotating logs (`5 MB × 5`), live directory whitelist editor, 1-click checkpoint rollback, instant Read-Only / Disable-Shell kill switches, and 2-click secret URL rotation.
 
 ---

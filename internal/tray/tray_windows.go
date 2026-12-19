@@ -74,6 +74,7 @@ const (
 	cmdToggleRO     = 1002
 	cmdOpenLog      = 1003
 	cmdQuit         = 1004
+	cmdOpenLive     = 1005
 )
 
 type wndClassExW struct {
@@ -189,6 +190,27 @@ func openURL(u string) {
 	_ = cmd.Start()
 }
 
+func openFloatingMonitor(adminURL string) {
+	liveURL := adminURL + "/live"
+	candidates := []string{
+		`C:\Program Files\Google\Chrome\Application\chrome.exe`,
+		`C:\Program Files (x86)\Google\Chrome\Application\chrome.exe`,
+		filepath.Join(os.Getenv("LOCALAPPDATA"), `Google\Chrome\Application\chrome.exe`),
+		`C:\Program Files\Microsoft\Edge\Application\msedge.exe`,
+		`C:\Program Files (x86)\Microsoft\Edge\Application\msedge.exe`,
+	}
+	for _, bin := range candidates {
+		if bin != "" {
+			if _, err := os.Stat(bin); err == nil {
+				cmd := exec.Command(bin, "--app="+liveURL, "--window-size=490,740")
+				_ = cmd.Start()
+				return
+			}
+		}
+	}
+	openURL(liveURL)
+}
+
 func (t *Tray) runLoop() {
 	runtime.LockOSThread()
 	defer runtime.UnlockOSThread()
@@ -282,6 +304,8 @@ func trayWndProc(hwnd uintptr, msg uint32, wParam, lParam uintptr) uintptr {
 			switch uint32(wParam & 0xFFFF) {
 			case cmdOpenUI:
 				openURL(t.cb.AdminURL)
+			case cmdOpenLive:
+				openFloatingMonitor(t.cb.AdminURL)
 			case cmdToggleRO:
 				if t.cb.ToggleReadOnly != nil {
 					t.cb.ToggleReadOnly()
@@ -331,6 +355,7 @@ func (t *Tray) showMenu(hwnd uintptr) {
 		roLabel = "只读守护模式（已开启）"
 	}
 
+	addItem(mfString, cmdOpenLive, "打开后台监视小窗 (Computer Use 实时流)")
 	addItem(mfString, cmdOpenUI, fmt.Sprintf("打开 Gemini娘 控制台 (%s)", t.cb.AdminURL))
 	addItem(roFlags, cmdToggleRO, roLabel)
 	addItem(mfString, cmdOpenLog, "查看运行日志 (mcp-hub.log)")

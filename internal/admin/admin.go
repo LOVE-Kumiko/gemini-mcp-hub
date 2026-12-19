@@ -12,6 +12,7 @@ import (
 	"runtime"
 	"strconv"
 	"strings"
+	"sync"
 	"sync/atomic"
 	"time"
 
@@ -19,6 +20,7 @@ import (
 	"gemini-mcp-hub/internal/logger"
 	"gemini-mcp-hub/internal/mcp"
 	"gemini-mcp-hub/internal/media"
+	"gemini-mcp-hub/internal/sandbox"
 	"gemini-mcp-hub/internal/security"
 	"gemini-mcp-hub/internal/tunnel"
 )
@@ -36,11 +38,15 @@ type Server struct {
 	mcpSrv      *mcp.Server
 	tun         *tunnel.Client
 	media       *media.Store
+	sandbox     *sandbox.Manager
 	startTime   time.Time
 	autostartOn atomic.Bool
+	liveMu      sync.RWMutex
+	liveW       int
+	liveH       int
 }
 
-func New(cfgMgr *config.Manager, log *logger.Logger, guard *security.Guard, mcpSrv *mcp.Server, tun *tunnel.Client, mediaStore *media.Store) *Server {
+func New(cfgMgr *config.Manager, log *logger.Logger, guard *security.Guard, mcpSrv *mcp.Server, tun *tunnel.Client, mediaStore *media.Store, sandboxMgr *sandbox.Manager) *Server {
 	s := &Server{
 		cfgMgr:    cfgMgr,
 		log:       log,
@@ -48,6 +54,7 @@ func New(cfgMgr *config.Manager, log *logger.Logger, guard *security.Guard, mcpS
 		mcpSrv:    mcpSrv,
 		tun:       tun,
 		media:     mediaStore,
+		sandbox:   sandboxMgr,
 		startTime: time.Now(),
 	}
 	go func() {
@@ -77,6 +84,18 @@ func (a *Server) Handler() http.Handler {
 	mux.HandleFunc("/api/media", a.handleMediaList)
 	mux.HandleFunc("/api/media/open", a.handleMediaOpen)
 	mux.HandleFunc("/api/media/delete", a.handleMediaDelete)
+	mux.HandleFunc("/api/sandbox/status", a.handleSandboxStatus)
+	mux.HandleFunc("/api/sandbox/frame", a.handleSandboxFrame)
+	mux.HandleFunc("/api/sandbox/launch-browser", a.handleSandboxLaunchBrowser)
+	mux.HandleFunc("/api/sandbox/close-all", a.handleSandboxCloseAll)
+	mux.HandleFunc("/api/sandbox/interact", a.handleSandboxInteract)
+	mux.HandleFunc("/live", a.handleLivePage)
+	mux.HandleFunc("/api/live/state", a.handleLiveState)
+	mux.HandleFunc("/api/live/frame", a.handleLiveFrame)
+	mux.HandleFunc("/api/live/stream", a.handleLiveStream)
+	mux.HandleFunc("/api/live/input", a.handleLiveInput)
+	mux.HandleFunc("/api/live/stop", a.handleLiveStop)
+	mux.HandleFunc("/api/open-extension-dir", a.handleOpenExtensionDir)
 	if a.media != nil {
 		mux.Handle("/v/", a.media)
 	}
@@ -100,30 +119,36 @@ func (a *Server) handleStatus(w http.ResponseWriter, _ *http.Request) {
 	if a.media != nil {
 		mediaCount = len(a.media.List(100))
 	}
+	var sbStatus map[string]any
+	if a.sandbox != nil {
+		sbStatus = a.sandbox.Status()
+	}
 	writeJSON(w, map[string]any{
-		"ok":              true,
-		"version":         mcp.ServerVersion,
-		"pid":             os.Getpid(),
-		"uptimeSec":       int64(time.Since(a.startTime).Seconds()),
-		"memAllocMB":      float64(mem.Alloc) / (1024 * 1024),
-		"memSysMB":        float64(mem.Sys) / (1024 * 1024),
-		"goroutines":      runtime.NumGoroutine(),
-		"toolCount":       a.mcpSrv.ToolCount(),
-		"mediaCount":      mediaCount,
-		"endpoint":        cfg.MaskedEndpointURL(),
-		"relayConfigured":  cfg.RelayBaseURL != "" && cfg.RelayAdminToken != "",
-		"relayBaseUrl":     cfg.RelayBaseURL,
-		"visionConfigured": strings.TrimSpace(cfg.VisionAPIKey) != "",
-		"visionModel":      cfg.VisionModel,
-		"autostart":        a.autostartOn.Load(),
-		"readOnlyMode":    cfg.ReadOnlyMode,
-		"disableShell": cfg.DisableShell,
-		"preventSleep": cfg.PreventSleep,
-		"allowedRoots": cfg.AllowedRoots,
-		"tunnel":       a.tun.Status(),
-		"metrics":      a.mcpSrv.MetricsSnapshot(),
-		"textLogFile":  textPath,
-		"jsonlLogFile": jsonlPath,
+		"ok":                   true,
+		"version":              mcp.ServerVersion,
+		"pid":                  os.Getpid(),
+		"uptimeSec":            int64(time.Since(a.startTime).Seconds()),
+		"memAllocMB":           float64(mem.Alloc) / (1024 * 1024),
+		"memSysMB":             float64(mem.Sys) / (1024 * 1024),
+		"goroutines":           runtime.NumGoroutine(),
+		"toolCount":            a.mcpSrv.ToolCount(),
+		"mediaCount":           mediaCount,
+		"sandbox":              sbStatus,
+		"endpoint":             cfg.MaskedEndpointURL(),
+		"relayConfigured":      cfg.RelayBaseURL != "" && cfg.RelayAdminToken != "",
+		"relayBaseUrl":         cfg.RelayBaseURL,
+		"visionConfigured":     strings.TrimSpace(cfg.VisionAPIKey) != "",
+		"visionModel":          cfg.VisionModel,
+		"autostart":            a.autostartOn.Load(),
+		"readOnlyMode":         cfg.ReadOnlyMode,
+		"disableShell":         cfg.DisableShell,
+		"allowForegroundInput": cfg.AllowForegroundInput,
+		"preventSleep":         cfg.PreventSleep,
+		"allowedRoots":         cfg.AllowedRoots,
+		"tunnel":               a.tun.Status(),
+		"metrics":              a.mcpSrv.MetricsSnapshot(),
+		"textLogFile":          textPath,
+		"jsonlLogFile":         jsonlPath,
 	})
 }
 
@@ -222,8 +247,9 @@ func (a *Server) handlePolicy(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	var body struct {
-		ReadOnlyMode *bool `json:"readOnlyMode"`
-		DisableShell *bool `json:"disableShell"`
+		ReadOnlyMode         *bool `json:"readOnlyMode"`
+		DisableShell         *bool `json:"disableShell"`
+		AllowForegroundInput *bool `json:"allowForegroundInput"`
 	}
 	if err := json.NewDecoder(r.Body).Decode(&body); err != nil {
 		http.Error(w, err.Error(), http.StatusBadRequest)
@@ -236,14 +262,18 @@ func (a *Server) handlePolicy(w http.ResponseWriter, r *http.Request) {
 		if body.DisableShell != nil {
 			c.DisableShell = *body.DisableShell
 		}
+		if body.AllowForegroundInput != nil {
+			c.AllowForegroundInput = *body.AllowForegroundInput
+		}
 	})
 	if err != nil {
 		http.Error(w, err.Error(), http.StatusInternalServerError)
 		return
 	}
 	a.log.Warn("admin", "Updated security policy via Admin UI", map[string]any{
-		"readOnlyMode": a.cfgMgr.Get().ReadOnlyMode,
-		"disableShell": a.cfgMgr.Get().DisableShell,
+		"readOnlyMode":         a.cfgMgr.Get().ReadOnlyMode,
+		"disableShell":         a.cfgMgr.Get().DisableShell,
+		"allowForegroundInput": a.cfgMgr.Get().AllowForegroundInput,
 	})
 	writeJSON(w, map[string]any{"ok": true})
 }
@@ -554,4 +584,112 @@ func (a *Server) handleMediaDelete(w http.ResponseWriter, r *http.Request) {
 	}
 	a.media.Delete(body.Token)
 	writeJSON(w, map[string]any{"ok": true})
+}
+
+func (a *Server) handleSandboxStatus(w http.ResponseWriter, _ *http.Request) {
+	if a.sandbox == nil {
+		writeJSON(w, map[string]any{"supported": false, "active": false})
+		return
+	}
+	writeJSON(w, a.sandbox.Status())
+}
+
+func (a *Server) handleSandboxFrame(w http.ResponseWriter, r *http.Request) {
+	if a.sandbox == nil {
+		http.Error(w, "sandbox unavailable", http.StatusServiceUnavailable)
+		return
+	}
+	hwndInt, _ := strconv.ParseUint(r.URL.Query().Get("hwnd"), 10, 64)
+	pngBytes, cw, ch, err := a.sandbox.CaptureCanvas(uintptr(hwndInt), false, 1440)
+	if err != nil {
+		http.Error(w, err.Error(), http.StatusInternalServerError)
+		return
+	}
+	w.Header().Set("Content-Type", "image/png")
+	w.Header().Set("Cache-Control", "no-store")
+	w.Header().Set("X-Canvas-Width", strconv.Itoa(cw))
+	w.Header().Set("X-Canvas-Height", strconv.Itoa(ch))
+	_, _ = w.Write(pngBytes)
+}
+
+func (a *Server) handleSandboxLaunchBrowser(w http.ResponseWriter, r *http.Request) {
+	if r.Method != http.MethodPost {
+		http.Error(w, "POST required", http.StatusMethodNotAllowed)
+		return
+	}
+	if a.sandbox == nil {
+		http.Error(w, "sandbox unavailable", http.StatusServiceUnavailable)
+		return
+	}
+	var body struct {
+		URL string `json:"url"`
+	}
+	_ = json.NewDecoder(r.Body).Decode(&body)
+	candidates := []string{
+		`C:\Program Files\Google\Chrome\Application\chrome.exe`,
+		`C:\Program Files (x86)\Google\Chrome\Application\chrome.exe`,
+		filepath.Join(os.Getenv("LOCALAPPDATA"), `Google\Chrome\Application\chrome.exe`),
+		`C:\Program Files\Microsoft\Edge\Application\msedge.exe`,
+		`C:\Program Files (x86)\Microsoft\Edge\Application\msedge.exe`,
+	}
+	var bin string
+	for _, c := range candidates {
+		if c != "" {
+			if _, err := os.Stat(c); err == nil {
+				bin = c
+				break
+			}
+		}
+	}
+	if bin == "" {
+		http.Error(w, "Chrome/Edge not found", http.StatusNotFound)
+		return
+	}
+	profileDir := filepath.Join(a.cfgMgr.DataDir(), "browser-profile")
+	pid, err := a.sandbox.LaunchChrome(bin, profileDir, 9222, body.URL)
+	if err != nil {
+		http.Error(w, err.Error(), http.StatusInternalServerError)
+		return
+	}
+	writeJSON(w, map[string]any{"ok": true, "pid": pid, "desktop": `WinSta0\GeminiSandbox`})
+}
+
+func (a *Server) handleSandboxCloseAll(w http.ResponseWriter, r *http.Request) {
+	if r.Method != http.MethodPost {
+		http.Error(w, "POST required", http.StatusMethodNotAllowed)
+		return
+	}
+	if a.sandbox == nil {
+		writeJSON(w, map[string]any{"ok": true, "killed": 0})
+		return
+	}
+	killed := a.sandbox.CloseAll()
+	writeJSON(w, map[string]any{"ok": true, "killed": killed})
+}
+
+func (a *Server) handleSandboxInteract(w http.ResponseWriter, r *http.Request) {
+	if r.Method != http.MethodPost {
+		http.Error(w, "POST required", http.StatusMethodNotAllowed)
+		return
+	}
+	if a.sandbox == nil {
+		http.Error(w, "sandbox unavailable", http.StatusServiceUnavailable)
+		return
+	}
+	var body map[string]any
+	if err := json.NewDecoder(r.Body).Decode(&body); err != nil {
+		http.Error(w, err.Error(), http.StatusBadRequest)
+		return
+	}
+	act, _ := body["action"].(string)
+	var hwnd uintptr
+	if hv, ok := body["hwnd"].(float64); ok {
+		hwnd = uintptr(hv)
+	}
+	res, err := a.sandbox.Interact(hwnd, act, body)
+	if err != nil {
+		http.Error(w, err.Error(), http.StatusBadRequest)
+		return
+	}
+	writeJSON(w, res)
 }

@@ -11,6 +11,7 @@ import (
 	"gemini-mcp-hub/internal/logger"
 	"gemini-mcp-hub/internal/mcp"
 	"gemini-mcp-hub/internal/media"
+	"gemini-mcp-hub/internal/sandbox"
 	"gemini-mcp-hub/internal/security"
 )
 
@@ -37,11 +38,12 @@ func truncateTailRunes(s string, maxRunes int, prefix string) string {
 }
 
 type Bundle struct {
-	cfgMgr *config.Manager
-	log    *logger.Logger
-	guard  *security.Guard
-	media  *media.Store
-	server *mcp.Server
+	cfgMgr  *config.Manager
+	log     *logger.Logger
+	guard   *security.Guard
+	media   *media.Store
+	sandbox *sandbox.Manager
+	server  *mcp.Server
 
 	termMu   sync.Mutex
 	sessions map[string]*termSession
@@ -68,6 +70,10 @@ func (b *Bundle) SetMediaStore(m *media.Store) {
 	b.media = m
 }
 
+func (b *Bundle) SetSandboxManager(sm *sandbox.Manager) {
+	b.sandbox = sm
+}
+
 func (b *Bundle) RegisterAll(s *mcp.Server) {
 	b.server = s
 	b.registerFileTools(s)
@@ -75,6 +81,8 @@ func (b *Bundle) RegisterAll(s *mcp.Server) {
 	b.registerGitTools(s)
 	b.registerExecTools(s)
 	b.registerDesktopTools(s)
+	b.registerWindowBgTools(s)
+	b.registerSandboxTools(s)
 	b.registerBrowserTools(s)
 	b.registerAgentAndLogTools(s)
 	b.registerAgenticTools(s)

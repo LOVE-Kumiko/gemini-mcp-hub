@@ -1,0 +1,364 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="UTF-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1.0" />
+<title>Gemini Computer Use · 实时监视器</title>
+<style>
+  :root {
+    --bg: #0b1020;
+    --panel: rgba(17, 24, 46, 0.92);
+    --soft: rgba(30, 41, 74, 0.72);
+    --border: rgba(120, 155, 255, 0.18);
+    --border-hi: rgba(120, 155, 255, 0.36);
+    --ink: #eef4ff;
+    --ink-2: #9eb1d6;
+    --ink-3: #6478a2;
+    --accent: #60a5fa;
+    --violet: #818cf8;
+    --ok: #34d399;
+    --err: #fb7185;
+  }
+  * { box-sizing: border-box; margin: 0; padding: 0; }
+  html, body {
+    height: 100%; width: 100%; overflow: hidden;
+    background: radial-gradient(circle at 18% 12%, rgba(96, 165, 250, 0.14), transparent 46%),
+                radial-gradient(circle at 86% 84%, rgba(129, 140, 248, 0.14), transparent 46%),
+                var(--bg);
+    color: var(--ink);
+    font: 13px/1.45 "Microsoft YaHei UI", "Segoe UI", system-ui, sans-serif;
+    display: flex; flex-direction: column;
+  }
+  .ico { width: 14px; height: 14px; flex-shrink: 0; display: inline-block; }
+
+  .topbar {
+    display: flex; align-items: center; justify-content: space-between; gap: 8px;
+    padding: 8px 10px; background: var(--panel);
+    border-bottom: 1px solid var(--border); flex-shrink: 0;
+  }
+  .brand { display: flex; align-items: center; gap: 7px; min-width: 0; }
+  .dot { width: 8px; height: 8px; border-radius: 50%; background: var(--ink-3); flex-shrink: 0; }
+  .dot.live { background: var(--ok); box-shadow: 0 0 0 4px rgba(52, 211, 153, 0.22); }
+  .src-lbl { font-weight: 700; font-size: 12.5px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+
+  .seg {
+    display: inline-flex; background: var(--soft); border: 1px solid var(--border);
+    border-radius: 999px; padding: 2px; gap: 2px; flex-shrink: 0;
+  }
+  .seg button {
+    border: none; background: transparent; color: var(--ink-2);
+    font: 600 11px/1 inherit; padding: 5px 8px; border-radius: 999px; cursor: pointer;
+    transition: all 0.16s;
+  }
+  .seg button.active { background: linear-gradient(135deg, var(--accent), var(--violet)); color: #fff; }
+
+  .acts { display: flex; align-items: center; gap: 5px; flex-shrink: 0; }
+  .ibtn {
+    height: 28px; padding: 0 8px; border-radius: 8px; border: 1px solid var(--border);
+    background: var(--soft); color: var(--ink); font: 600 11.5px/1 inherit;
+    display: inline-flex; align-items: center; gap: 4px; cursor: pointer; transition: all 0.15s;
+  }
+  .ibtn:hover { border-color: var(--border-hi); background: rgba(96, 165, 250, 0.18); }
+  .ibtn.danger { color: var(--err); border-color: rgba(251, 113, 133, 0.32); }
+  .ibtn.danger:hover { background: rgba(251, 113, 133, 0.2); }
+  .ibtn.primary { background: linear-gradient(135deg, var(--accent), var(--violet)); border: none; color: #fff; }
+
+  .navrow {
+    display: flex; align-items: center; gap: 6px; padding: 6px 10px;
+    background: rgba(13, 19, 38, 0.85); border-bottom: 1px solid var(--border); flex-shrink: 0;
+  }
+  .url-inp {
+    flex: 1; min-width: 0; height: 28px; border-radius: 8px;
+    border: 1px solid var(--border); background: rgba(8, 12, 26, 0.8);
+    color: var(--ink); padding: 0 9px; font: 12px/1 "Cascadia Code", ui-monospace, monospace;
+    outline: none;
+  }
+  .url-inp:focus { border-color: var(--accent); }
+
+  .stage {
+    flex: 1; min-height: 0; position: relative; overflow: hidden;
+    display: flex; align-items: center; justify-content: center;
+    background: #070b16; padding: 6px;
+  }
+  .frame-wrap {
+    position: relative; max-width: 100%; max-height: 100%;
+    display: none; align-items: center; justify-content: center;
+    border-radius: 10px; overflow: hidden;
+    border: 1px solid var(--border); box-shadow: 0 10px 30px rgba(0, 0, 0, 0.45);
+  }
+  #liveImg {
+    display: block; max-width: 100%; max-height: calc(100vh - 150px);
+    width: auto; height: auto; cursor: crosshair; user-select: none;
+  }
+  .ripple {
+    position: absolute; width: 22px; height: 22px; margin: -11px 0 0 -11px;
+    border-radius: 50%; border: 2px solid #38bdf8; background: rgba(56, 189, 248, 0.28);
+    pointer-events: none; animation: rip 0.45s ease-out forwards;
+  }
+  @keyframes rip {
+    from { transform: scale(0.4); opacity: 1; }
+    to { transform: scale(1.9); opacity: 0; }
+  }
+
+  .idle-box {
+    text-align: center; padding: 24px 18px; max-width: 340px;
+    display: flex; flex-direction: column; align-items: center; gap: 11px;
+  }
+  .idle-ava {
+    width: 64px; height: 64px; border-radius: 50%; object-fit: cover;
+    border: 2px solid var(--accent); box-shadow: 0 0 24px rgba(96, 165, 250, 0.35);
+  }
+  .idle-title { font-size: 14.5px; font-weight: 800; }
+  .idle-sub { font-size: 12px; color: var(--ink-2); line-height: 1.55; }
+
+  .takeover {
+    display: flex; align-items: center; gap: 6px; padding: 6px 10px;
+    background: var(--panel); border-top: 1px solid var(--border); flex-shrink: 0;
+  }
+  .foot {
+    display: flex; align-items: center; justify-content: space-between; gap: 8px;
+    padding: 5px 10px; background: rgba(9, 13, 28, 0.96);
+    border-top: 1px solid var(--border); font-size: 11px; color: var(--ink-2); flex-shrink: 0;
+  }
+  .act-msg {
+    white-space: nowrap; overflow: hidden; text-overflow: ellipsis;
+    font-family: "Cascadia Code", ui-monospace, monospace; font-size: 11px;
+  }
+  .foot a { color: var(--accent); text-decoration: none; white-space: nowrap; font-weight: 600; }
+</style>
+</head>
+<body>
+  <div class="topbar">
+    <div class="brand">
+      <span class="dot" id="liveDot"></span>
+      <span class="src-lbl" id="srcLbl">待命中 · 零占用</span>
+    </div>
+    <div class="seg" id="srcSeg">
+      <button class="active" onclick="setSource('auto', this)">自动</button>
+      <button onclick="setSource('browser', this)">浏览器</button>
+      <button onclick="setSource('sandbox', this)">隔离桌面</button>
+    </div>
+    <div class="acts">
+      <button class="ibtn" id="btnPause" onclick="togglePause()" title="暂停/恢复实时流">暂停</button>
+      <button class="ibtn" id="btnPip" onclick="openPip()" title="弹出置顶悬浮画中画小窗">
+        <svg class="ico" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><rect x="2" y="3" width="20" height="14" rx="2"/><rect x="12" y="9" width="8" height="6" rx="1" fill="currentColor" fill-opacity="0.3"/></svg>
+        画中画
+      </button>
+      <button class="ibtn danger" onclick="emergencyStop()" title="急停：关闭后台浏览器并清空隔离桌面">急停</button>
+    </div>
+  </div>
+
+  <div class="navrow">
+    <button class="ibtn" onclick="sendInput({action:'back'})" title="后退">
+      <svg class="ico" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2"><polyline points="15 18 9 12 15 6"/></svg>
+    </button>
+    <button class="ibtn" onclick="sendInput({action:'reload'})" title="刷新页面">
+      <svg class="ico" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><polyline points="23 4 23 10 17 10"/><path d="M20.49 15a9 9 0 1 1-2.12-9.36L23 10"/></svg>
+    </button>
+    <input class="url-inp" id="urlInput" placeholder="输入网址回车跳转，或等待 Gemini 自动操控..." onkeydown="if(event.key==='Enter'){sendInput({action:'navigate',url:this.value});this.blur();}" />
+  </div>
+
+  <div class="stage" id="stage">
+    <div class="frame-wrap" id="frameWrap">
+      <img id="liveImg" alt="实时画面" onclick="onStageClick(event)" />
+    </div>
+    <div class="idle-box" id="idleBox">
+      <img class="idle-ava" src="/assets/gemini-chan.png?v=3" alt="Gemini娘" />
+      <div class="idle-title">零打扰后台监视器已就绪</div>
+      <div class="idle-sub">
+        当 Gemini 调用 <b>browser_control</b>（无头/沙盒浏览器）或 <b>sandbox_desktop</b>（独立隔离桌面）时，画面会自动在这里实时直播，全程不抢你的前台屏幕和鼠标。
+      </div>
+      <div style="display:flex;gap:8px;flex-wrap:wrap;justify-content:center;margin-top:4px">
+        <button class="ibtn primary" style="height:32px;padding:0 12px" onclick="launchSandboxChrome()">启动隔离 Chrome</button>
+        <a class="ibtn" style="height:32px;padding:0 12px;text-decoration:none" href="http://127.0.0.1:28791" target="_blank">打开完整控制台</a>
+      </div>
+    </div>
+  </div>
+
+  <div class="takeover">
+    <input class="url-inp" id="typeInput" placeholder="接管输入：直接打字回车发送至后台页面 / 隔离窗口（登录/验证码可直接点画面+输入）" onkeydown="onTypeKey(event)" />
+    <button class="ibtn primary" onclick="sendTypedText()">发送</button>
+    <button class="ibtn" onclick="sendInput({action:'key',key:'Enter'})" title="发送 Enter">↵</button>
+    <button class="ibtn" onclick="sendInput({action:'key',key:'Backspace'})" title="退格">⌫</button>
+  </div>
+
+  <div class="foot">
+    <span class="act-msg" id="actTxt">等待工具活动...</span>
+    <a href="http://127.0.0.1:28791" target="_blank">主控制台 ↗</a>
+  </div>
+
+<script>
+let sourceMode = 'auto';
+let paused = false;
+let liveState = { activeSource: 'idle', width: 1280, height: 900 };
+let streamRunning = false;
+
+if (!('documentPictureInPicture' in window) || window.self !== window.top) {
+  // Inside iframe (like Chrome Side Panel) PiP may still work if user clicks, keep visible unless unsupported
+  if (!('documentPictureInPicture' in window)) {
+    const bp = document.getElementById('btnPip');
+    if (bp) bp.style.display = 'none';
+  }
+}
+
+function setSource(src, btn) {
+  sourceMode = src;
+  document.querySelectorAll('#srcSeg button').forEach(b => b.classList.remove('active'));
+  if (btn) btn.classList.add('active');
+  if (streamRunning && !paused) startStream();
+  pollState();
+}
+
+function startStream() {
+  const img = document.getElementById('liveImg');
+  img.src = `/api/live/stream?source=${encodeURIComponent(sourceMode)}&t=${Date.now()}`;
+  streamRunning = true;
+}
+
+function stopStream() {
+  const img = document.getElementById('liveImg');
+  img.removeAttribute('src');
+  streamRunning = false;
+}
+
+function togglePause() {
+  paused = !paused;
+  const btn = document.getElementById('btnPause');
+  btn.textContent = paused ? '恢复' : '暂停';
+  if (paused) stopStream();
+  else if (liveState.activeSource !== 'idle') startStream();
+}
+
+async function pollState() {
+  try {
+    const r = await fetch(`/api/live/state?source=${encodeURIComponent(sourceMode)}`);
+    if (!r.ok) return;
+    liveState = await r.json();
+    const active = liveState.activeSource !== 'idle';
+    const dot = document.getElementById('liveDot');
+    const lbl = document.getElementById('srcLbl');
+    dot.classList.toggle('live', active && !paused);
+
+    if (liveState.activeSource === 'browser') {
+      lbl.textContent = `后台浏览器 · ${liveState.browserTabs || 1} 标签`;
+      const uInp = document.getElementById('urlInput');
+      if (document.activeElement !== uInp && liveState.browserUrl) {
+        uInp.value = liveState.browserUrl;
+      }
+    } else if (liveState.activeSource === 'sandbox') {
+      const wc = liveState.sandbox?.windowCount || 0;
+      lbl.textContent = `隔离桌面 · ${wc} 窗口`;
+    } else {
+      lbl.textContent = '待命中 · 零占用';
+    }
+
+    document.getElementById('frameWrap').style.display = active ? 'flex' : 'none';
+    document.getElementById('idleBox').style.display = active ? 'none' : 'flex';
+
+    if (active && !paused && !streamRunning) startStream();
+    if (!active && streamRunning) stopStream();
+
+    const acts = liveState.recentActivity || [];
+    if (acts.length > 0) {
+      const a = acts[0];
+      const ts = (a.time || '').slice(11, 19);
+      const ms = a.duration_ms ? ` (${a.duration_ms}ms)` : '';
+      document.getElementById('actTxt').textContent = `[${ts}] ${a.msg}${ms}`;
+    }
+  } catch (e) {}
+}
+
+async function sendInput(payload) {
+  payload.source = sourceMode;
+  try {
+    await fetch('/api/live/input', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify(payload)
+    });
+  } catch (e) {}
+}
+
+function onStageClick(ev) {
+  const img = document.getElementById('liveImg');
+  const rect = img.getBoundingClientRect();
+  if (!rect.width || !rect.height) return;
+  const rx = (ev.clientX - rect.left) / rect.width;
+  const ry = (ev.clientY - rect.top) / rect.height;
+  const x = Math.round(rx * (liveState.width || 1280));
+  const y = Math.round(ry * (liveState.height || 900));
+
+  // Visual click feedback ripple
+  const rip = document.createElement('div');
+  rip.className = 'ripple';
+  rip.style.left = (ev.clientX - rect.left) + 'px';
+  rip.style.top = (ev.clientY - rect.top) + 'px';
+  document.getElementById('frameWrap').appendChild(rip);
+  setTimeout(() => rip.remove(), 460);
+
+  sendInput({ action: 'click', x, y });
+}
+
+let wheelLock = 0;
+document.getElementById('liveImg').addEventListener('wheel', (ev) => {
+  ev.preventDefault();
+  const now = Date.now();
+  if (now - wheelLock < 90) return;
+  wheelLock = now;
+  const img = document.getElementById('liveImg');
+  const rect = img.getBoundingClientRect();
+  const x = Math.round(((ev.clientX - rect.left) / rect.width) * (liveState.width || 1280));
+  const y = Math.round(((ev.clientY - rect.top) / rect.height) * (liveState.height || 900));
+  sendInput({ action: 'scroll', x, y, deltaY: Math.round(ev.deltaY) });
+}, { passive: false });
+
+async function sendTypedText() {
+  const inp = document.getElementById('typeInput');
+  const txt = inp.value;
+  if (!txt) return;
+  inp.value = '';
+  await sendInput({ action: 'type', text: txt });
+}
+
+function onTypeKey(ev) {
+  if (ev.key === 'Enter') {
+    ev.preventDefault();
+    const inp = document.getElementById('typeInput');
+    if (inp.value) sendTypedText();
+    else sendInput({ action: 'key', key: 'Enter' });
+  }
+}
+
+async function launchSandboxChrome() {
+  await fetch('/api/sandbox/launch-browser', {
+    method: 'POST', headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify({ url: 'https://www.bing.com' })
+  });
+  setTimeout(pollState, 900);
+}
+
+async function emergencyStop() {
+  stopStream();
+  await fetch('/api/live/stop', { method: 'POST' });
+  setTimeout(pollState, 400);
+}
+
+async function openPip() {
+  if (!('documentPictureInPicture' in window)) return;
+  try {
+    const pipWin = await window.documentPictureInPicture.requestWindow({ width: 500, height: 700 });
+    pipWin.document.body.style.margin = '0';
+    pipWin.document.body.style.background = '#0b1020';
+    const ifr = pipWin.document.createElement('iframe');
+    ifr.src = window.location.origin + '/live';
+    ifr.style.cssText = 'border:0;width:100vw;height:100vh;display:block;';
+    pipWin.document.body.appendChild(ifr);
+  } catch (e) {}
+}
+
+window.addEventListener('beforeunload', stopStream);
+pollState();
+setInterval(pollState, 1200);
+</script>
+</body>
+</html>

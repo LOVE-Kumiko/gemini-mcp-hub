@@ -1,0 +1,43 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="UTF-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1.0" />
+<title>Gemini Computer Use Side Panel</title>
+<style>
+  html, body {
+    margin: 0; padding: 0; width: 100%; height: 100%; overflow: hidden;
+    background: #0b1020; color: #eef4ff;
+    font: 13px/1.5 "Microsoft YaHei UI", "Segoe UI", system-ui, sans-serif;
+  }
+  iframe {
+    width: 100%; height: 100%; border: 0; display: none;
+  }
+  .offline {
+    height: 100%; display: flex; flex-direction: column;
+    align-items: center; justify-content: center; gap: 12px;
+    text-align: center; padding: 24px;
+  }
+  .offline img {
+    width: 64px; height: 64px; border-radius: 50%;
+    border: 2px solid #60a5fa;
+  }
+  .offline p { color: #9eb1d6; font-size: 12.5px; max-width: 280px; margin: 0; }
+  .btn {
+    border: 0; border-radius: 10px; padding: 8px 16px; cursor: pointer;
+    background: linear-gradient(135deg, #60a5fa, #818cf8); color: #fff;
+    font: 600 12.5px/1 inherit;
+  }
+</style>
+</head>
+<body>
+  <iframe id="liveFrame" allow="clipboard-read; clipboard-write"></iframe>
+  <div class="offline" id="offlineBox">
+    <img src="icon.png" alt="Gemini MCP Hub" />
+    <strong>正在连接本机 Gemini MCP Hub...</strong>
+    <p>请确认本机 <code>gemini-mcp-hub.exe</code> 已启动（监听 <code>127.0.0.1:28791</code>）。</p>
+    <button class="btn" id="retryBtn">重新连接</button>
+  </div>
+  <script src="sidepanel.js"></script>
+</body>
+</html>
