@@ -113,10 +113,13 @@ func (g *Guard) ResolvePath(raw string, requireWrite bool) (string, error) {
 	// Resolve symlinks on existing target or nearest existing ancestor
 	resolved := resolveNearestSymlink(abs)
 
-	// Block hub's own config.json (contains secrets)
+	// Block hub's own config.json (contains secrets) — resolve both symlinks and Windows 8.3 short paths
 	cfgAbs, _ := filepath.Abs(g.cfgMgr.Path())
-	if strings.EqualFold(resolved, cfgAbs) || strings.HasPrefix(strings.ToLower(resolved), strings.ToLower(cfgAbs)+".") {
-		return "", errors.New("access to hub config.json is blocked for security")
+	cfgRes := resolveNearestSymlink(cfgAbs)
+	for _, blockedCfg := range []string{cfgAbs, cfgRes} {
+		if blockedCfg != "" && (strings.EqualFold(resolved, blockedCfg) || strings.HasPrefix(strings.ToLower(resolved), strings.ToLower(blockedCfg)+".")) {
+			return "", errors.New("access to hub config.json is blocked for security")
+		}
 	}
 
 	lower := strings.ToLower(filepath.ToSlash(resolved))
