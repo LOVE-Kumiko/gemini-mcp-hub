@@ -1,0 +1,19 @@
+{
+  "name": "gemini-mcp-relay",
+  "private": true,
+  "version": "1.1.0",
+  "scripts": {
+    "deploy": "wrangler deploy",
+    "dev": "wrangler dev"
+  },
+  "devDependencies": {
+    "wrangler": "^4.0.0"
+  },
+  "cloudflare": {
+    "bindings": {
+      "RELAY_ADMIN_TOKEN": {
+        "description": "Set any strong password/secret for your local PC to connect to this tunnel (you will paste the same password into the Gemini MCP Hub setup wizard)."
+      }
+    }
+  }
+}

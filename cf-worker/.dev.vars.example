@@ -1,0 +1,2 @@
+# Set a strong secret password used to authenticate your local Gemini MCP Hub PC client
+RELAY_ADMIN_TOKEN=

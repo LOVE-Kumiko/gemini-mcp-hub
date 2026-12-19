@@ -592,6 +592,31 @@
         </div>
       </div>
 
+      <!-- FIRST-RUN / RELAY SETUP WIZARD (auto-shown when relay is not configured) -->
+      <div class="card" id="setupWizardCard" style="display:none;border-color:var(--border-accent);background:var(--glass-strong)">
+        <div class="card-hd" style="margin-bottom:12px">
+          <div class="card-hd-left">
+            <div class="ico-box"><svg class="ico" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M12 2l2.4 7.2L22 12l-7.6 2.8L12 22l-2.4-7.2L2 12l7.6-2.8L12 2z"/></svg></div>
+            <h2>新手 3 步快速连接（零命令行）</h2>
+          </div>
+          <div style="display:flex;gap:8px;align-items:center">
+            <a class="btn sm" href="https://deploy.workers.cloudflare.com/?url=https://github.com/shamisen-dev/gemini-mcp-hub/tree/main/cf-worker" target="_blank" rel="noopener">
+              ① 点此一键免费部署 Cloudflare 隧道 ↗
+            </a>
+            <button class="btn sm" id="btnCloseWizard" style="display:none" onclick="toggleWizard(false)">收起</button>
+          </div>
+        </div>
+        <div style="font-size:13px;color:var(--ink-2);margin-bottom:12px">
+          还没部署隧道？点击上方按钮登录免费 Cloudflare 账号、随便设置一个口令（<code>RELAY_ADMIN_TOKEN</code>）点部署，然后把得到的 <code>*.workers.dev</code> 网址和口令填进下方即可：
+        </div>
+        <div style="display:grid;grid-template-columns:1.25fr 1fr auto;gap:10px;align-items:center">
+          <input class="input" id="relayUrlInput" placeholder="Cloudflare 网址，如 https://gemini-mcp-relay.xxx.workers.dev" />
+          <input class="input" id="relayTokenInput" type="password" placeholder="部署时填写的隧道口令 (RELAY_ADMIN_TOKEN)" />
+          <button class="btn primary" id="btnSaveRelay" onclick="saveRelay()">② 保存并立即连接</button>
+        </div>
+        <div id="relayHint" style="margin-top:8px;font-size:12.5px;color:var(--ink-2);display:none"></div>
+      </div>
+
       <div class="bento-4">
         <div class="card lift kpi">
           <div class="kpi-meta">
@@ -691,10 +716,20 @@
             </div>
             <button class="toggle" id="swSH" aria-label="禁止终端与脚本执行" onclick="togglePolicy('sh')"></button>
           </div>
+          <div class="switch-card">
+            <div>
+              <div class="sw-title">开机静默自启（Windows 桌面会话）</div>
+              <div class="sw-desc">开机自动隐藏启动到系统托盘，重启不断连</div>
+            </div>
+            <button class="toggle" id="swAuto" aria-label="开机静默自启" onclick="toggleAutostart()"></button>
+          </div>
           <div class="ep-box">
             <div style="display:flex;align-items:center;justify-content:space-between;gap:8px;margin-bottom:4px">
               <div class="kpi-lbl" style="margin:0">永久公网接入点（已脱敏）</div>
-              <button class="btn danger sm" id="btnRotate" style="padding:3px 9px;font-size:11.5px" onclick="rotateSecret()" title="需要连点两次确认，防止误触">一键换锁</button>
+              <div style="display:flex;gap:6px">
+                <button class="btn sm" style="padding:3px 9px;font-size:11.5px" onclick="toggleWizard(true)">配置隧道</button>
+                <button class="btn danger sm" id="btnRotate" style="padding:3px 9px;font-size:11.5px" onclick="rotateSecret()" title="需要连点两次确认，防止误触">一键换锁</button>
+              </div>
             </div>
             <div class="mono" style="color:var(--accent);word-break:break-all" id="ovEndpoint">-</div>
             <div id="rotatedBox" style="display:none;margin-top:8px;padding:8px 10px;border-radius:10px;background:var(--warn-soft);font-size:12px">
@@ -943,7 +978,10 @@ async function loadStatus() {
 
     const speech = document.getElementById('heroSpeech');
     const modeChip = document.getElementById('heroModeChip');
-    if (!tun.connected) {
+    if (!state.relayConfigured) {
+      modeChip.textContent = '待配置'; modeChip.className = 'chip warn';
+      speech.textContent = '初次见面！在下方填好你的 Cloudflare 隧道地址与口令，点一下就能连上 Gemini 啦～';
+    } else if (!tun.connected) {
       modeChip.textContent = '重连中'; modeChip.className = 'chip err';
       speech.textContent = '正在重新连接 Cloudflare 星海隧道，稍等片刻哦…';
     } else if (state.readOnlyMode) {
@@ -956,6 +994,21 @@ async function loadStatus() {
           ? `Cloudflare 星海隧道稳稳在线，已高效完成 ${totalCalls} 次技能调用～`
           : `Cloudflare 永久隧道在线，${state.toolCount} 项本地技能随时听候差遣～`;
       }
+    }
+
+    const wiz = document.getElementById('setupWizardCard');
+    const closeBtn = document.getElementById('btnCloseWizard');
+    if (wiz) {
+      if (!state.relayConfigured) {
+        wiz.style.display = 'block';
+        if (closeBtn) closeBtn.style.display = 'none';
+      } else if (!window._wizardPinned) {
+        wiz.style.display = 'none';
+      } else if (closeBtn) {
+        closeBtn.style.display = 'inline-flex';
+      }
+      const uInp = document.getElementById('relayUrlInput');
+      if (uInp && !uInp.value && state.relayBaseUrl) uInp.value = state.relayBaseUrl;
     }
 
     const kt = document.getElementById('kTunVal');
@@ -982,6 +1035,8 @@ async function loadStatus() {
 
     document.getElementById('swRO').classList.toggle('on', !!state.readOnlyMode);
     document.getElementById('swSH').classList.toggle('on', !!state.disableShell);
+    const swAuto = document.getElementById('swAuto');
+    if (swAuto) swAuto.classList.toggle('on', !!state.autostart);
     const pc = document.getElementById('ovPolicyChip');
     if (state.readOnlyMode) { pc.textContent = '只读保护'; pc.className = 'chip warn'; }
     else if (state.disableShell) { pc.textContent = '已禁终端'; pc.className = 'chip warn'; }
@@ -1117,6 +1172,80 @@ async function togglePolicy(which) {
   if (!r.ok) { toast('更新策略失败', true); return; }
   toast('安全策略已生效');
   loadStatus(); loadLogs();
+}
+
+function toggleWizard(show) {
+  window._wizardPinned = !!show;
+  const wiz = document.getElementById('setupWizardCard');
+  const closeBtn = document.getElementById('btnCloseWizard');
+  if (wiz) wiz.style.display = show ? 'block' : 'none';
+  if (closeBtn) closeBtn.style.display = show ? 'inline-flex' : 'none';
+  if (show && state.relayBaseUrl) {
+    const uInp = document.getElementById('relayUrlInput');
+    if (uInp && !uInp.value) uInp.value = state.relayBaseUrl;
+  }
+}
+
+async function saveRelay() {
+  const btn = document.getElementById('btnSaveRelay');
+  const hint = document.getElementById('relayHint');
+  const relayBaseUrl = (document.getElementById('relayUrlInput').value || '').trim();
+  const relayAdminToken = (document.getElementById('relayTokenInput').value || '').trim();
+  if (!relayBaseUrl) { toast('请先填入 Cloudflare 隧道网址', true); return; }
+  btn.disabled = true;
+  btn.textContent = '正在连接隧道...';
+  hint.style.display = 'block';
+  hint.style.color = 'var(--ink-2)';
+  hint.textContent = '正在保存配置并测试 Cloudflare 永久隧道连接，请稍候…';
+  try {
+    const r = await fetch('/api/relay', {
+      method: 'POST',
+      headers: {'Content-Type':'application/json'},
+      body: JSON.stringify({ relayBaseUrl, relayAdminToken })
+    });
+    if (!r.ok) {
+      const errTxt = await r.text();
+      hint.style.color = 'var(--err)';
+      hint.textContent = '保存失败：' + errTxt;
+      toast(errTxt, true);
+      return;
+    }
+    const d = await r.json();
+    if (d.connected) {
+      hint.style.color = 'var(--ok)';
+      hint.textContent = '连接成功！现在点右上角「复制接入地址」，粘贴到 Gemini 关联应用里即可使用～';
+      toast('Cloudflare 永久隧道已连上！');
+      window._wizardPinned = false;
+      setTimeout(() => loadStatus(), 300);
+    } else {
+      hint.style.color = 'var(--warn)';
+      hint.textContent = '配置已保存，但暂未连上隧道（请核对网址与口令是否一致）：' + (d.lastError || '等待重试中');
+      toast('已保存，隧道正在重试连接', true);
+      loadStatus();
+    }
+  } catch (e) {
+    hint.style.color = 'var(--err)';
+    hint.textContent = '请求异常：' + e;
+  } finally {
+    btn.disabled = false;
+    btn.textContent = '② 保存并立即连接';
+  }
+}
+
+async function toggleAutostart() {
+  const next = !state.autostart;
+  toast(next ? '正在注册 Windows 开机自启任务...' : '正在关闭开机自启...');
+  const r = await fetch('/api/autostart', {
+    method: 'POST',
+    headers: {'Content-Type':'application/json'},
+    body: JSON.stringify({ enabled: next })
+  });
+  if (!r.ok) {
+    toast('设置失败：' + await r.text(), true);
+    return;
+  }
+  toast(next ? '已开启开机静默自启！重启电脑也会自动待命～' : '已关闭开机自启');
+  loadStatus();
 }
 
 function setLevel(lvl, btn) {

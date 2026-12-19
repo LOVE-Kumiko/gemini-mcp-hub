@@ -33,6 +33,7 @@ func main() {
 	}
 
 	if len(os.Args) > 1 {
+		attachParentConsole()
 		switch strings.ToLower(os.Args[1]) {
 		case "version", "--version", "-v":
 			fmt.Printf("%s %s (Go Native Single-Binary)\n", mcp.ServerName, mcp.ServerVersion)
@@ -92,6 +93,14 @@ func main() {
 	mcpAddr := fmt.Sprintf("%s:%d", cfg.Host, cfg.Port)
 	mcpLn, err := net.Listen("tcp", mcpAddr)
 	if err != nil {
+		// If already running (e.g. user double-clicked exe again), open the existing dashboard gracefully.
+		existingAdmin := fmt.Sprintf("http://127.0.0.1:%d", cfg.AdminPort)
+		client := &http.Client{Timeout: 800 * time.Millisecond}
+		if resp, herr := client.Get(existingAdmin + "/api/status"); herr == nil {
+			resp.Body.Close()
+			admin.OpenBrowser(existingAdmin)
+			return
+		}
 		log.Error("boot", "Failed to bind MCP HTTP port", map[string]any{"addr": mcpAddr, "error": err.Error()})
 		fmt.Fprintf(os.Stderr, "Failed to bind %s: %v\n", mcpAddr, err)
 		os.Exit(1)
@@ -119,6 +128,13 @@ func main() {
 				log.Error("admin", "Admin HTTP server error", map[string]any{"error": err.Error()})
 			}
 		}()
+		// On first run (relay not yet configured), auto-open the Setup Wizard in the user's browser.
+		if cfg.RelayBaseURL == "" || cfg.RelayAdminToken == "" {
+			go func() {
+				time.Sleep(350 * time.Millisecond)
+				admin.OpenBrowser("http://" + adminAddr)
+			}()
+		}
 	}
 
 	go func() {

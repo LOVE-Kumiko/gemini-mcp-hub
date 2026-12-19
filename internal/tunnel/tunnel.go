@@ -52,19 +52,22 @@ type Client struct {
 	cfgMgr     *config.Manager
 	log        *logger.Logger
 	httpClient *http.Client
+	triggerCh  chan struct{}
 
 	mu             sync.RWMutex
 	connected      bool
 	connectedSince time.Time
 	lastError      string
+	cancelActive   context.CancelFunc
 	reconnects     atomic.Int64
 	proxied        atomic.Int64
 }
 
 func New(cfgMgr *config.Manager, log *logger.Logger) *Client {
 	return &Client{
-		cfgMgr: cfgMgr,
-		log:    log,
+		cfgMgr:    cfgMgr,
+		log:       log,
+		triggerCh: make(chan struct{}, 1),
 		httpClient: &http.Client{
 			Transport: &http.Transport{
 				MaxIdleConns:        64,
@@ -75,6 +78,20 @@ func New(cfgMgr *config.Manager, log *logger.Logger) *Client {
 				return http.ErrUseLastResponse
 			},
 		},
+	}
+}
+
+// Reconnect wakes the tunnel loop immediately and forces a fresh connection using the latest config.
+func (c *Client) Reconnect() {
+	c.mu.Lock()
+	cancel := c.cancelActive
+	c.mu.Unlock()
+	if cancel != nil {
+		cancel()
+	}
+	select {
+	case c.triggerCh <- struct{}{}:
+	default:
 	}
 }
 
@@ -104,10 +121,13 @@ func (c *Client) Run(ctx context.Context) {
 		cfg := c.cfgMgr.Get()
 		if cfg.RelayBaseURL == "" || cfg.RelayAdminToken == "" {
 			c.setState(false, "relayBaseUrl or relayAdminToken not configured")
-			c.log.Warn("tunnel", "Cloudflare relay not configured; waiting 10s")
+			c.log.Warn("tunnel", "Cloudflare relay not configured; waiting for setup")
 			select {
 			case <-ctx.Done():
 				return
+			case <-c.triggerCh:
+				backoff = time.Second
+				continue
 			case <-time.After(10 * time.Second):
 				continue
 			}
@@ -118,12 +138,27 @@ func (c *Client) Run(ctx context.Context) {
 		wsURL = strings.TrimRight(wsURL, "/") + "/__tunnel"
 
 		connStart := time.Now()
-		err := c.connectAndServe(ctx, wsURL, cfg.RelayAdminToken, cfg.Host, cfg.Port)
+		attemptCtx, attemptCancel := context.WithCancel(ctx)
+		c.mu.Lock()
+		c.cancelActive = attemptCancel
+		c.mu.Unlock()
+		err := c.connectAndServe(attemptCtx, wsURL, cfg.RelayAdminToken, cfg.Host, cfg.Port)
+		attemptCancel()
+		c.mu.Lock()
+		c.cancelActive = nil
+		c.mu.Unlock()
 		if ctx.Err() != nil {
 			return
 		}
 		if time.Since(connStart) > 10*time.Second {
 			backoff = time.Second
+		}
+		// If a manual Reconnect() was triggered, retry immediately without backoff.
+		select {
+		case <-c.triggerCh:
+			backoff = time.Second
+			continue
+		default:
 		}
 		c.reconnects.Add(1)
 		errMsg := ""
@@ -138,6 +173,9 @@ func (c *Client) Run(ctx context.Context) {
 		select {
 		case <-ctx.Done():
 			return
+		case <-c.triggerCh:
+			backoff = time.Second
+			continue
 		case <-time.After(backoff):
 		}
 		backoff *= 2

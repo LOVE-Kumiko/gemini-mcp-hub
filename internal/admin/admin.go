@@ -6,11 +6,13 @@ import (
 	"encoding/hex"
 	"encoding/json"
 	"net/http"
+	"net/url"
 	"os"
 	"path/filepath"
 	"runtime"
 	"strconv"
 	"strings"
+	"sync/atomic"
 	"time"
 
 	"gemini-mcp-hub/internal/config"
@@ -27,16 +29,17 @@ var adminHTML []byte
 var geminiChanPNG []byte
 
 type Server struct {
-	cfgMgr    *config.Manager
-	log       *logger.Logger
-	guard     *security.Guard
-	mcpSrv    *mcp.Server
-	tun       *tunnel.Client
-	startTime time.Time
+	cfgMgr      *config.Manager
+	log         *logger.Logger
+	guard       *security.Guard
+	mcpSrv      *mcp.Server
+	tun         *tunnel.Client
+	startTime   time.Time
+	autostartOn atomic.Bool
 }
 
 func New(cfgMgr *config.Manager, log *logger.Logger, guard *security.Guard, mcpSrv *mcp.Server, tun *tunnel.Client) *Server {
-	return &Server{
+	s := &Server{
 		cfgMgr:    cfgMgr,
 		log:       log,
 		guard:     guard,
@@ -44,6 +47,10 @@ func New(cfgMgr *config.Manager, log *logger.Logger, guard *security.Guard, mcpS
 		tun:       tun,
 		startTime: time.Now(),
 	}
+	go func() {
+		s.autostartOn.Store(IsAutostartEnabled())
+	}()
+	return s
 }
 
 func (a *Server) Handler() http.Handler {
@@ -61,6 +68,8 @@ func (a *Server) Handler() http.Handler {
 	mux.HandleFunc("/api/roots", a.handleRoots)
 	mux.HandleFunc("/api/rotate-secret", a.handleRotateSecret)
 	mux.HandleFunc("/api/endpoint", a.handleEndpoint)
+	mux.HandleFunc("/api/relay", a.handleRelay)
+	mux.HandleFunc("/api/autostart", a.handleAutostart)
 
 	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		host := strings.Split(r.Host, ":")[0]
@@ -85,9 +94,12 @@ func (a *Server) handleStatus(w http.ResponseWriter, _ *http.Request) {
 		"memAllocMB":   float64(mem.Alloc) / (1024 * 1024),
 		"memSysMB":     float64(mem.Sys) / (1024 * 1024),
 		"goroutines":   runtime.NumGoroutine(),
-		"toolCount":    a.mcpSrv.ToolCount(),
-		"endpoint":     cfg.MaskedEndpointURL(),
-		"readOnlyMode": cfg.ReadOnlyMode,
+		"toolCount":       a.mcpSrv.ToolCount(),
+		"endpoint":        cfg.MaskedEndpointURL(),
+		"relayConfigured": cfg.RelayBaseURL != "" && cfg.RelayAdminToken != "",
+		"relayBaseUrl":    cfg.RelayBaseURL,
+		"autostart":       a.autostartOn.Load(),
+		"readOnlyMode":    cfg.ReadOnlyMode,
 		"disableShell": cfg.DisableShell,
 		"preventSleep": cfg.PreventSleep,
 		"allowedRoots": cfg.AllowedRoots,
@@ -327,4 +339,102 @@ func (a *Server) handleEndpoint(w http.ResponseWriter, _ *http.Request) {
 		"endpoint": cfg.PermanentEndpointURL(),
 		"masked":   cfg.MaskedEndpointURL(),
 	})
+}
+
+func (a *Server) handleRelay(w http.ResponseWriter, r *http.Request) {
+	if r.Method != http.MethodPost {
+		http.Error(w, "POST required", http.StatusMethodNotAllowed)
+		return
+	}
+	var body struct {
+		RelayBaseURL    string `json:"relayBaseUrl"`
+		RelayAdminToken string `json:"relayAdminToken"`
+	}
+	if err := json.NewDecoder(r.Body).Decode(&body); err != nil {
+		http.Error(w, err.Error(), http.StatusBadRequest)
+		return
+	}
+	rawURL := strings.TrimSpace(body.RelayBaseURL)
+	token := strings.TrimSpace(body.RelayAdminToken)
+	if rawURL == "" {
+		http.Error(w, "请输入 Cloudflare Workers 隧道地址", http.StatusBadRequest)
+		return
+	}
+	if !strings.HasPrefix(rawURL, "https://") && !strings.HasPrefix(rawURL, "http://") {
+		rawURL = "https://" + rawURL
+	}
+	u, err := url.Parse(rawURL)
+	if err != nil || u.Host == "" {
+		http.Error(w, "隧道地址格式不正确，例如 https://gemini-mcp-relay.xxx.workers.dev", http.StatusBadRequest)
+		return
+	}
+	baseURL := u.Scheme + "://" + u.Host
+
+	cur := a.cfgMgr.Get()
+	if token == "" {
+		token = cur.RelayAdminToken
+	}
+	if token == "" {
+		http.Error(w, "请输入隧道口令（部署 Worker 时填写的 RELAY_ADMIN_TOKEN）", http.StatusBadRequest)
+		return
+	}
+
+	if err := a.cfgMgr.Update(func(c *config.Config) {
+		c.RelayBaseURL = baseURL
+		c.RelayAdminToken = token
+	}); err != nil {
+		http.Error(w, err.Error(), http.StatusInternalServerError)
+		return
+	}
+
+	fullURL := a.cfgMgr.Get().PermanentEndpointURL()
+	if fullURL != "" {
+		_ = os.WriteFile(filepath.Join(a.cfgMgr.DataDir(), "permanent-public-url.txt"), []byte(fullURL), 0o600)
+	}
+	a.log.Info("admin", "Updated Cloudflare relay config via Setup Wizard", map[string]any{"relayBaseUrl": baseURL})
+	a.tun.Reconnect()
+
+	// Wait briefly (up to 3.5s) so the UI immediately sees the live connection result
+	deadline := time.Now().Add(3500 * time.Millisecond)
+	for time.Now().Before(deadline) {
+		if a.tun.Status().Connected {
+			break
+		}
+		time.Sleep(180 * time.Millisecond)
+	}
+	st := a.tun.Status()
+	writeJSON(w, map[string]any{
+		"ok":        true,
+		"connected": st.Connected,
+		"lastError": st.LastError,
+		"endpoint":  fullURL,
+		"masked":    a.cfgMgr.Get().MaskedEndpointURL(),
+	})
+}
+
+func (a *Server) handleAutostart(w http.ResponseWriter, r *http.Request) {
+	if r.Method == http.MethodGet {
+		on := IsAutostartEnabled()
+		a.autostartOn.Store(on)
+		writeJSON(w, map[string]any{"ok": true, "enabled": on})
+		return
+	}
+	if r.Method != http.MethodPost {
+		http.Error(w, "POST required", http.StatusMethodNotAllowed)
+		return
+	}
+	var body struct {
+		Enabled bool `json:"enabled"`
+	}
+	if err := json.NewDecoder(r.Body).Decode(&body); err != nil {
+		http.Error(w, err.Error(), http.StatusBadRequest)
+		return
+	}
+	if err := SetAutostart(body.Enabled); err != nil {
+		http.Error(w, err.Error(), http.StatusInternalServerError)
+		return
+	}
+	a.autostartOn.Store(body.Enabled)
+	a.log.Info("admin", "Updated Windows autostart task via Admin UI", map[string]any{"enabled": body.Enabled})
+	writeJSON(w, map[string]any{"ok": true, "enabled": body.Enabled})
 }

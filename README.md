@@ -85,48 +85,54 @@ flowchart LR
 
 ---
 
-## 快速上手（3 分钟部署永久免费直连）
+## 极速上手（3 步零命令行，普通人 2 分钟搞定）
 
-### 第 1 步：部署属于你自己的免费永久 Cloudflare 隧道
-只需要一个免费的 Cloudflare 账号（**无需购买域名**）：
+> 全程**无需安装 Node.js / Go / Python**，无需手动编辑 `config.json`，也不用敲命令行！
 
+### 第 1 步：点一下按钮，免费部署永久 Cloudflare 隧道
+点击下方官方按钮，登录你的免费 Cloudflare 账号（**无需购买域名**），在页面里随便填一个自己记住的口令（`RELAY_ADMIN_TOKEN`）点部署即可：
+
+<p>
+  <a href="https://deploy.workers.cloudflare.com/?url=https://github.com/shamisen-dev/gemini-mcp-hub/tree/main/cf-worker" target="_blank">
+    <img src="https://deploy.workers.cloudflare.com/button" alt="Deploy to Cloudflare" />
+  </a>
+</p>
+
+部署完成后，记下你获得的永久网址（形如 `https://gemini-mcp-relay.你的名字.workers.dev`）和刚才填的口令。
+
+### 第 2 步：下载程序，双击打开自动配置
+1. 前往 [GitHub Releases](https://github.com/shamisen-dev/gemini-mcp-hub/releases) 下载 `gemini-mcp-hub-windows-amd64.exe`（放到你想长期存放的文件夹里，例如 `D:\Tools\gemini-mcp-hub\`）。
+2. **直接双击运行**——它会自动藏进右下角系统托盘（无黑框），并自动在浏览器弹出 **Gemini娘新手向导**：
+   - 把第 1 步的 **Cloudflare 网址** 和 **口令** 粘进去，点 **「保存并立即连接」**；
+   - 在右侧顺手打开 **「开机静默自启」** 开关（以后重启电脑自动上线）；
+   - 如需限定 Gemini 能访问的文件夹，切到「技能与目录」页面点几下鼠标增删即可。
+
+### 第 3 步：粘贴 1 个链接进 Gemini
+1. 在控制台右上角点 **「复制接入地址」**。
+2. 打开 **Gemini 网页版 / 桌面端 → 设置 → 关联应用（Connectors）→ `+ 自定义`**，粘贴地址保存（OAuth 两项留空），并把工具权限设为 **「允许」**。
+3. （强烈推荐）前往 Gemini **「技能（Skills）」** 新建纯英文名称技能（如 `local-dev-agent`），粘贴 [docs/SKILL-PROMPT.md](./docs/SKILL-PROMPT.md) 里的指令；做复杂任务时选择 **「任务」模式 + 深度推理模型** 并 `@local-dev-agent` + `@Gemini MCP Hub`！
+
+<details>
+<summary>开发者高级方式：命令行部署 Worker / 源码编译</summary>
+
+#### 用 Wrangler CLI 部署 Cloudflare 隧道
 ```powershell
 cd cf-worker
 npx wrangler login
 npx wrangler deploy
-# 设置一个高强度随机口令（记住它，下一步填进 config.json）
 npx wrangler secret put RELAY_ADMIN_TOKEN
 ```
 
-部署完成后会得到你的永久固定域名，例如：`https://gemini-mcp-relay.<你的子域名>.workers.dev`。
+#### 从源码编译（需 Go 1.24+）
+```powershell
+go build -trimpath -ldflags="-s -w -H=windowsgui" -o gemini-mcp-hub.exe ./cmd/mcp-hub
+```
 
-### 第 2 步：下载或编译本机单文件程序
-- **方式 A（推荐）**：直接前往 [GitHub Releases](../../releases) 下载 `gemini-mcp-hub-windows-amd64.exe`（可重命名为 `gemini-mcp-hub.exe`）。
-- **方式 B（源码编译，需 Go 1.24+）**：
-  ```powershell
-  go build -trimpath -ldflags="-s -w" -o gemini-mcp-hub.exe ./cmd/mcp-hub
-  ```
-
-### 第 3 步：配置并注册开机静默自启
-1. 复制 [config.example.json](./config.example.json) 为 `config.json`：
-   - 填入你的 `relayBaseUrl`（第 1 步的 `workers.dev` 地址）和 `relayAdminToken`；
-   - 将 `secretPath` 改为随机 32 位十六进制字符串（如 `/mcp-a1b2c3...`）；
-   - 在 `allowedRoots` 填入允许访问的本地文件夹白名单。
-2. 注册 Windows 交互式开机自启任务（运行在真实桌面会话，确保截屏与托盘正常）：
-   ```powershell
-   powershell -NoProfile -ExecutionPolicy Bypass -File .\scripts\install-autostart.ps1
-   ```
-3. 自检状态：
-   ```powershell
-   .\gemini-mcp-hub.exe doctor
-   ```
-   看到 Local MCP 与 Remote Cloudflare Relay 均为 `HTTP 200`，且任务栏右下角出现小头像托盘图标即代表就绪！
-
-### 第 4 步：接入 Gemini
-1. 打开 **Gemini 网页版 / 桌面端 → 设置 → 关联应用（Connectors）→ `+ 自定义`**。
-2. 打开本机控制台 **http://127.0.0.1:28791**（左键点右下角托盘图标即可打开），点击 **「复制接入地址」**，粘贴到 Gemini 中（OAuth Client ID 与 Secret 留空），保存连接。
-3. 点进已连接的 **`Gemini MCP Hub`**，将「只读」与「写入/删除」权限均设为 **「允许」**。
-4. （强烈推荐）前往 Gemini **「技能（Skills）」**，新建纯英文名称技能（如 `local-dev-agent`），粘贴 [docs/SKILL-PROMPT.md](./docs/SKILL-PROMPT.md) 里的指令；做复杂任务时选择 **「任务」模式 + 深度推理模型** 并 `@local-dev-agent` + `@Gemini MCP Hub`！
+#### 用脚本手动注册开机自启
+```powershell
+powershell -NoProfile -ExecutionPolicy Bypass -File .\scripts\install-autostart.ps1
+```
+</details>
 
 ---
 

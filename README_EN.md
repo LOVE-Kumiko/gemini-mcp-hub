@@ -68,38 +68,47 @@ flowchart LR
 
 ---
 
-## Quick Start
+## Quick Start (3 Steps · Zero CLI Required)
 
-### 1. Deploy Your Free Permanent Cloudflare Relay
+> **No Node.js, Go, Python, or manual JSON editing needed.**
+
+### Step 1: 1-Click Deploy Your Free Permanent Cloudflare Relay
+Click the button below, sign in to your free Cloudflare account (**no custom domain needed**), enter any password you choose for `RELAY_ADMIN_TOKEN`, and click **Deploy**:
+
+<p>
+  <a href="https://deploy.workers.cloudflare.com/?url=https://github.com/shamisen-dev/gemini-mcp-hub/tree/main/cf-worker" target="_blank">
+    <img src="https://deploy.workers.cloudflare.com/button" alt="Deploy to Cloudflare" />
+  </a>
+</p>
+
+Copy your permanent URL (e.g. `https://gemini-mcp-relay.<your-subdomain>.workers.dev`) and the token you set.
+
+### Step 2: Download & Double-Click `gemini-mcp-hub-windows-amd64.exe`
+1. Download `gemini-mcp-hub-windows-amd64.exe` from [GitHub Releases](https://github.com/shamisen-dev/gemini-mcp-hub/releases) into a permanent folder (e.g. `D:\Tools\gemini-mcp-hub\`).
+2. **Double-click it** — it starts silently in the Windows System Tray (no console window) and automatically opens the built-in **Web Setup Wizard**:
+   - Paste your Cloudflare URL & token and click **Save & Connect**.
+   - Flip the **Start on Windows Login** toggle right in the dashboard so it reconnects automatically after reboots.
+   - Manage your allowed folders visually under the **Tools & Roots** tab.
+
+### Step 3: Paste 1 URL into Gemini
+1. Click **Copy Endpoint** in the top-right of the dashboard.
+2. Open **Gemini Web/Desktop → Settings → Connected Apps (Connectors) → `+ Custom`**, paste the URL (leave OAuth Client ID & Secret blank), save, and set all tools to **Allow**.
+3. Optionally create an ASCII-named Gemini Skill (e.g. `local-dev-agent`) using [docs/SKILL-PROMPT.md](./docs/SKILL-PROMPT.md).
+
+<details>
+<summary>Advanced: CLI Worker Deployment & Building from Source</summary>
+
 ```powershell
+# Deploy Cloudflare relay via Wrangler CLI
 cd cf-worker
 npx wrangler login
 npx wrangler deploy
 npx wrangler secret put RELAY_ADMIN_TOKEN
+
+# Build single-binary Windows executable from source (Go 1.24+)
+go build -trimpath -ldflags="-s -w -H=windowsgui" -o gemini-mcp-hub.exe ./cmd/mcp-hub
 ```
-
-### 2. Download or Build the Binary
-Download `gemini-mcp-hub-windows-amd64.exe` from [GitHub Releases](../../releases), or build from source (Go 1.24+):
-```powershell
-go build -trimpath -ldflags="-s -w" -o gemini-mcp-hub.exe ./cmd/mcp-hub
-```
-
-### 3. Configure & Install Startup Task
-1. Copy `config.example.json` to `config.json` and fill in `relayBaseUrl`, `relayAdminToken`, a strong random `secretPath`, and your `allowedRoots`.
-2. Register the interactive Windows startup task:
-   ```powershell
-   powershell -NoProfile -ExecutionPolicy Bypass -File .\scripts\install-autostart.ps1
-   ```
-3. Verify connectivity:
-   ```powershell
-   .\gemini-mcp-hub.exe doctor
-   ```
-
-### 4. Connect in Gemini
-1. Open **Gemini Web/Desktop → Settings → Connected Apps (Connectors) → `+ Custom`**.
-2. Click the system tray icon (or visit `http://127.0.0.1:28791`), click **Copy Endpoint**, and paste it into Gemini (leave OAuth Client ID & Secret blank).
-3. Open `Gemini MCP Hub` in Connected Apps and set all tools to **Allow**.
-4. Optionally create an ASCII-named Gemini Skill (e.g. `local-dev-agent`) using [docs/SKILL-PROMPT.md](./docs/SKILL-PROMPT.md).
+</details>
 
 ---
 
