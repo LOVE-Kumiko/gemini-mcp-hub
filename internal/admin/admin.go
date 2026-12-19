@@ -1,0 +1,330 @@
+package admin
+
+import (
+	"crypto/rand"
+	_ "embed"
+	"encoding/hex"
+	"encoding/json"
+	"net/http"
+	"os"
+	"path/filepath"
+	"runtime"
+	"strconv"
+	"strings"
+	"time"
+
+	"gemini-mcp-hub/internal/config"
+	"gemini-mcp-hub/internal/logger"
+	"gemini-mcp-hub/internal/mcp"
+	"gemini-mcp-hub/internal/security"
+	"gemini-mcp-hub/internal/tunnel"
+)
+
+//go:embed ui.html
+var adminHTML []byte
+
+//go:embed gemini-chan.png
+var geminiChanPNG []byte
+
+type Server struct {
+	cfgMgr    *config.Manager
+	log       *logger.Logger
+	guard     *security.Guard
+	mcpSrv    *mcp.Server
+	tun       *tunnel.Client
+	startTime time.Time
+}
+
+func New(cfgMgr *config.Manager, log *logger.Logger, guard *security.Guard, mcpSrv *mcp.Server, tun *tunnel.Client) *Server {
+	return &Server{
+		cfgMgr:    cfgMgr,
+		log:       log,
+		guard:     guard,
+		mcpSrv:    mcpSrv,
+		tun:       tun,
+		startTime: time.Now(),
+	}
+}
+
+func (a *Server) Handler() http.Handler {
+	mux := http.NewServeMux()
+	mux.HandleFunc("/", a.handleUI)
+	mux.HandleFunc("/assets/gemini-chan.png", a.handleAvatar)
+	mux.HandleFunc("/favicon.ico", a.handleAvatar)
+	mux.HandleFunc("/api/status", a.handleStatus)
+	mux.HandleFunc("/api/tools", a.handleTools)
+	mux.HandleFunc("/api/logs", a.handleLogs)
+	mux.HandleFunc("/api/logs/download", a.handleDownloadLogs)
+	mux.HandleFunc("/api/checkpoints", a.handleCheckpoints)
+	mux.HandleFunc("/api/restore", a.handleRestore)
+	mux.HandleFunc("/api/policy", a.handlePolicy)
+	mux.HandleFunc("/api/roots", a.handleRoots)
+	mux.HandleFunc("/api/rotate-secret", a.handleRotateSecret)
+	mux.HandleFunc("/api/endpoint", a.handleEndpoint)
+
+	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		host := strings.Split(r.Host, ":")[0]
+		if host != "127.0.0.1" && host != "localhost" {
+			http.Error(w, "Admin UI is loopback-only", http.StatusForbidden)
+			return
+		}
+		mux.ServeHTTP(w, r)
+	})
+}
+
+func (a *Server) handleStatus(w http.ResponseWriter, _ *http.Request) {
+	var mem runtime.MemStats
+	runtime.ReadMemStats(&mem)
+	cfg := a.cfgMgr.Get()
+	textPath, jsonlPath := a.log.LogFiles()
+	writeJSON(w, map[string]any{
+		"ok":           true,
+		"version":      mcp.ServerVersion,
+		"pid":          os.Getpid(),
+		"uptimeSec":    int64(time.Since(a.startTime).Seconds()),
+		"memAllocMB":   float64(mem.Alloc) / (1024 * 1024),
+		"memSysMB":     float64(mem.Sys) / (1024 * 1024),
+		"goroutines":   runtime.NumGoroutine(),
+		"toolCount":    a.mcpSrv.ToolCount(),
+		"endpoint":     cfg.MaskedEndpointURL(),
+		"readOnlyMode": cfg.ReadOnlyMode,
+		"disableShell": cfg.DisableShell,
+		"preventSleep": cfg.PreventSleep,
+		"allowedRoots": cfg.AllowedRoots,
+		"tunnel":       a.tun.Status(),
+		"metrics":      a.mcpSrv.MetricsSnapshot(),
+		"textLogFile":  textPath,
+		"jsonlLogFile": jsonlPath,
+	})
+}
+
+func (a *Server) handleTools(w http.ResponseWriter, _ *http.Request) {
+	toolsList := a.mcpSrv.ListTools()
+	metrics := a.mcpSrv.MetricsSnapshot()
+	mMap := make(map[string]mcp.ToolMetric, len(metrics))
+	for _, m := range metrics {
+		mMap[m.Name] = m
+	}
+
+	type toolRow struct {
+		Name        string  `json:"name"`
+		Title       string  `json:"title"`
+		Description string  `json:"description"`
+		ReadOnly    bool    `json:"readOnly"`
+		Calls       int64   `json:"calls"`
+		Errors      int64   `json:"errors"`
+		AvgMs       float64 `json:"avgMs"`
+		MaxMs       int64   `json:"maxMs"`
+	}
+	rows := make([]toolRow, 0, len(toolsList))
+	for _, t := range toolsList {
+		m := mMap[t.Name]
+		rows = append(rows, toolRow{
+			Name:        t.Name,
+			Title:       t.Annotations.Title,
+			Description: t.Description,
+			ReadOnly:    t.Annotations.ReadOnlyHint,
+			Calls:       m.Calls,
+			Errors:      m.Errors,
+			AvgMs:       m.AvgMs,
+			MaxMs:       m.MaxMs,
+		})
+	}
+	writeJSON(w, map[string]any{"tools": rows})
+}
+
+func (a *Server) handleLogs(w http.ResponseWriter, r *http.Request) {
+	level := r.URL.Query().Get("level")
+	contains := r.URL.Query().Get("q")
+	limit, _ := strconv.Atoi(r.URL.Query().Get("limit"))
+	if limit <= 0 {
+		limit = 200
+	}
+	writeJSON(w, map[string]any{
+		"logs": a.log.Recent(level, contains, limit),
+	})
+}
+
+func (a *Server) handleDownloadLogs(w http.ResponseWriter, _ *http.Request) {
+	textPath, _ := a.log.LogFiles()
+	data, err := os.ReadFile(textPath)
+	if err != nil {
+		http.Error(w, "log file not found", http.StatusNotFound)
+		return
+	}
+	w.Header().Set("Content-Type", "text/plain; charset=utf-8")
+	w.Header().Set("Content-Disposition", `attachment; filename="mcp-hub.log"`)
+	_, _ = w.Write(data)
+}
+
+func (a *Server) handleCheckpoints(w http.ResponseWriter, _ *http.Request) {
+	cps, err := a.guard.ListCheckpoints(40)
+	if err != nil {
+		http.Error(w, err.Error(), http.StatusInternalServerError)
+		return
+	}
+	writeJSON(w, map[string]any{"checkpoints": cps})
+}
+
+func (a *Server) handleRestore(w http.ResponseWriter, r *http.Request) {
+	if r.Method != http.MethodPost {
+		http.Error(w, "POST required", http.StatusMethodNotAllowed)
+		return
+	}
+	var body struct {
+		ID string `json:"id"`
+	}
+	if err := json.NewDecoder(r.Body).Decode(&body); err != nil {
+		http.Error(w, err.Error(), http.StatusBadRequest)
+		return
+	}
+	cp, err := a.guard.RestoreCheckpoint(body.ID)
+	if err != nil {
+		http.Error(w, err.Error(), http.StatusBadRequest)
+		return
+	}
+	a.log.Info("admin", "Restored checkpoint from Admin UI", map[string]any{"id": cp.ID, "path": cp.Path})
+	writeJSON(w, map[string]any{"ok": true, "restored": cp})
+}
+
+func (a *Server) handlePolicy(w http.ResponseWriter, r *http.Request) {
+	if r.Method != http.MethodPost {
+		http.Error(w, "POST required", http.StatusMethodNotAllowed)
+		return
+	}
+	var body struct {
+		ReadOnlyMode *bool `json:"readOnlyMode"`
+		DisableShell *bool `json:"disableShell"`
+	}
+	if err := json.NewDecoder(r.Body).Decode(&body); err != nil {
+		http.Error(w, err.Error(), http.StatusBadRequest)
+		return
+	}
+	err := a.cfgMgr.Update(func(c *config.Config) {
+		if body.ReadOnlyMode != nil {
+			c.ReadOnlyMode = *body.ReadOnlyMode
+		}
+		if body.DisableShell != nil {
+			c.DisableShell = *body.DisableShell
+		}
+	})
+	if err != nil {
+		http.Error(w, err.Error(), http.StatusInternalServerError)
+		return
+	}
+	a.log.Warn("admin", "Updated security policy via Admin UI", map[string]any{
+		"readOnlyMode": a.cfgMgr.Get().ReadOnlyMode,
+		"disableShell": a.cfgMgr.Get().DisableShell,
+	})
+	writeJSON(w, map[string]any{"ok": true})
+}
+
+func (a *Server) handleRoots(w http.ResponseWriter, r *http.Request) {
+	if r.Method != http.MethodPost {
+		http.Error(w, "POST required", http.StatusMethodNotAllowed)
+		return
+	}
+	var body struct {
+		Action string `json:"action"` // add | remove
+		Path   string `json:"path"`
+	}
+	if err := json.NewDecoder(r.Body).Decode(&body); err != nil {
+		http.Error(w, err.Error(), http.StatusBadRequest)
+		return
+	}
+	clean := filepath.Clean(strings.TrimSpace(body.Path))
+	if clean == "" || clean == "." {
+		http.Error(w, "invalid path", http.StatusBadRequest)
+		return
+	}
+	if body.Action == "add" {
+		if !filepath.IsAbs(clean) {
+			http.Error(w, "must be an absolute directory path", http.StatusBadRequest)
+			return
+		}
+		if st, err := os.Stat(clean); err != nil || !st.IsDir() {
+			http.Error(w, "directory does not exist: "+clean, http.StatusBadRequest)
+			return
+		}
+	}
+
+	err := a.cfgMgr.Update(func(c *config.Config) {
+		switch body.Action {
+		case "add":
+			for _, ex := range c.AllowedRoots {
+				if strings.EqualFold(filepath.Clean(ex), clean) {
+					return
+				}
+			}
+			c.AllowedRoots = append(c.AllowedRoots, clean)
+		case "remove":
+			var next []string
+			for _, ex := range c.AllowedRoots {
+				if !strings.EqualFold(filepath.Clean(ex), clean) {
+					next = append(next, ex)
+				}
+			}
+			c.AllowedRoots = next
+		}
+	})
+	if err != nil {
+		http.Error(w, err.Error(), http.StatusInternalServerError)
+		return
+	}
+	a.log.Info("admin", "Updated allowedRoots via Admin UI", map[string]any{"action": body.Action, "path": clean})
+	writeJSON(w, map[string]any{"ok": true, "allowedRoots": a.cfgMgr.Get().AllowedRoots})
+}
+
+func writeJSON(w http.ResponseWriter, v any) {
+	w.Header().Set("Content-Type", "application/json")
+	_ = json.NewEncoder(w).Encode(v)
+}
+
+func (a *Server) handleUI(w http.ResponseWriter, _ *http.Request) {
+	w.Header().Set("Content-Type", "text/html; charset=utf-8")
+	_, _ = w.Write(adminHTML)
+}
+
+func (a *Server) handleAvatar(w http.ResponseWriter, _ *http.Request) {
+	w.Header().Set("Content-Type", "image/png")
+	w.Header().Set("Cache-Control", "no-cache, no-store, must-revalidate")
+	_, _ = w.Write(geminiChanPNG)
+}
+
+func (a *Server) handleRotateSecret(w http.ResponseWriter, r *http.Request) {
+	if r.Method != http.MethodPost {
+		http.Error(w, "POST required", http.StatusMethodNotAllowed)
+		return
+	}
+	b := make([]byte, 16)
+	_, _ = rand.Read(b)
+	newPath := "/mcp-" + hex.EncodeToString(b)
+
+	if err := a.cfgMgr.Update(func(c *config.Config) {
+		c.SecretPath = newPath
+	}); err != nil {
+		http.Error(w, err.Error(), http.StatusInternalServerError)
+		return
+	}
+	fullURL := a.cfgMgr.Get().PermanentEndpointURL()
+	if fullURL != "" {
+		_ = os.WriteFile(filepath.Join(a.cfgMgr.DataDir(), "permanent-public-url.txt"), []byte(fullURL), 0o600)
+	}
+	a.log.Warn("admin", "Rotated MCP secretPath via Admin UI (old URL invalidated)", map[string]any{
+		"masked": a.cfgMgr.Get().MaskedEndpointURL(),
+	})
+	writeJSON(w, map[string]any{
+		"ok":       true,
+		"endpoint": fullURL,
+		"masked":   a.cfgMgr.Get().MaskedEndpointURL(),
+	})
+}
+
+func (a *Server) handleEndpoint(w http.ResponseWriter, _ *http.Request) {
+	cfg := a.cfgMgr.Get()
+	writeJSON(w, map[string]any{
+		"ok":       true,
+		"endpoint": cfg.PermanentEndpointURL(),
+		"masked":   cfg.MaskedEndpointURL(),
+	})
+}

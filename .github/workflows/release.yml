@@ -1,0 +1,33 @@
+name: Release
+
+on:
+  push:
+    tags:
+      - 'v*'
+
+permissions:
+  contents: write
+
+jobs:
+  build-release:
+    runs-on: windows-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-go@v5
+        with:
+          go-version: '1.24'
+      - name: Run tests
+        run: go test ./...
+      - name: Build Windows amd64 binary
+        run: |
+          New-Item -ItemType Directory -Force -Path dist | Out-Null
+          go build -trimpath -ldflags="-s -w" -o dist/gemini-mcp-hub-windows-amd64.exe ./cmd/mcp-hub
+          $hash = (Get-FileHash dist/gemini-mcp-hub-windows-amd64.exe -Algorithm SHA256).Hash.ToLower()
+          "$hash  gemini-mcp-hub-windows-amd64.exe" | Out-File -Encoding ascii dist/SHA256SUMS.txt
+      - name: Publish GitHub Release
+        uses: softprops/action-gh-release@v2
+        with:
+          files: |
+            dist/gemini-mcp-hub-windows-amd64.exe
+            dist/SHA256SUMS.txt
+          generate_release_notes: true

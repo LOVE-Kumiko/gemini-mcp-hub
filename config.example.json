@@ -1,0 +1,24 @@
+{
+  "host": "127.0.0.1",
+  "port": 28790,
+  "adminPort": 28791,
+  "secretPath": "/mcp-REPLACE_WITH_32_HEX_RANDOM_SECRET",
+  "relayBaseUrl": "https://gemini-mcp-relay.YOUR-SUBDOMAIN.workers.dev",
+  "relayAdminToken": "REPLACE_WITH_YOUR_RELAY_ADMIN_TOKEN",
+  "allowedRoots": [
+    "C:\\Users\\YourName\\Projects"
+  ],
+  "defaultWorkspaceDir": "C:\\Users\\YourName\\Projects",
+  "readOnlyMode": false,
+  "disableShell": false,
+  "secretShield": true,
+  "preventSleep": false,
+  "agyPath": "",
+  "agyDefaultModel": "",
+  "chromeDebugUrl": "http://127.0.0.1:9222",
+  "logDir": "logs",
+  "logLevel": "info",
+  "logMaxSizeMB": 5,
+  "logMaxBackups": 5,
+  "maxOutputChars": 32000
+}

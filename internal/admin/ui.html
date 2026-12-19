@@ -1,0 +1,1186 @@
+<!doctype html>
+<html lang="zh-CN" data-theme="light">
+<head>
+<meta charset="utf-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1" />
+<title>Gemini娘 · 星海本地中枢</title>
+<link rel="icon" type="image/png" href="/assets/gemini-chan.png?v=3" />
+<style>
+  /* Palette harmonized directly with Gemini-chan's ice-blue hair, lavender eyes, cream knit & navy ribbon */
+  :root {
+    --bg: #f4f8ff;
+    --bg-dot: rgba(99, 132, 224, 0.14);
+    --orb-1: rgba(125, 185, 255, 0.28);
+    --orb-2: rgba(186, 162, 255, 0.22);
+    --orb-3: rgba(255, 228, 196, 0.34);
+    --glass: rgba(255, 255, 255, 0.80);
+    --glass-strong: rgba(255, 255, 255, 0.93);
+    --glass-soft: rgba(242, 247, 255, 0.72);
+    --log-surface: rgba(250, 252, 255, 0.92);
+    --log-row-hover: rgba(114, 158, 255, 0.08);
+    --border: rgba(104, 138, 224, 0.16);
+    --border-accent: rgba(104, 138, 224, 0.34);
+    --border-hi: rgba(255, 255, 255, 0.92);
+    --ink: #243252;
+    --ink-2: #556589;
+    --ink-3: #8796b8;
+    --grad-sky: linear-gradient(135deg, #5da4ff 0%, #8e82ff 56%, #c68cff 100%);
+    --grad-hero: linear-gradient(130deg, rgba(226, 241, 255, 0.88) 0%, rgba(245, 242, 255, 0.86) 52%, rgba(255, 247, 237, 0.88) 100%);
+    --accent: #567df4;
+    --accent-soft: rgba(86, 125, 244, 0.11);
+    --violet: #8b74f6;
+    --violet-soft: rgba(139, 116, 246, 0.12);
+    --ok: #109b6c;
+    --ok-soft: rgba(16, 185, 129, 0.13);
+    --warn: #d97706;
+    --warn-soft: rgba(245, 158, 11, 0.14);
+    --err: #e11d64;
+    --err-soft: rgba(225, 29, 100, 0.12);
+    --shadow: 0 12px 32px -10px rgba(72, 102, 178, 0.15), 0 2px 6px rgba(72, 102, 178, 0.05);
+    --shadow-lg: 0 20px 44px -12px rgba(86, 125, 244, 0.22);
+  }
+
+  [data-theme="dark"] {
+    --bg: #0c1122;
+    --bg-dot: rgba(148, 179, 255, 0.10);
+    --orb-1: rgba(86, 146, 255, 0.24);
+    --orb-2: rgba(154, 120, 255, 0.22);
+    --orb-3: rgba(244, 148, 210, 0.12);
+    --glass: rgba(19, 27, 49, 0.76);
+    --glass-strong: rgba(24, 34, 61, 0.90);
+    --glass-soft: rgba(30, 42, 74, 0.56);
+    --log-surface: rgba(15, 22, 42, 0.84);
+    --log-row-hover: rgba(129, 165, 255, 0.09);
+    --border: rgba(147, 179, 255, 0.16);
+    --border-accent: rgba(147, 179, 255, 0.36);
+    --border-hi: rgba(255, 255, 255, 0.09);
+    --ink: #eef4ff;
+    --ink-2: #a5b6dc;
+    --ink-3: #6c7ea8;
+    --grad-hero: linear-gradient(130deg, rgba(28, 42, 78, 0.86) 0%, rgba(36, 33, 72, 0.86) 56%, rgba(44, 34, 62, 0.84) 100%);
+    --accent: #82abff;
+    --accent-soft: rgba(130, 171, 255, 0.16);
+    --violet: #b69eff;
+    --violet-soft: rgba(182, 158, 255, 0.16);
+    --ok: #34d399;
+    --ok-soft: rgba(52, 211, 153, 0.16);
+    --warn: #fbbf24;
+    --warn-soft: rgba(251, 191, 36, 0.16);
+    --err: #fb7185;
+    --err-soft: rgba(251, 113, 133, 0.18);
+    --shadow: 0 16px 38px -10px rgba(0, 0, 0, 0.52);
+    --shadow-lg: 0 22px 48px -12px rgba(86, 125, 244, 0.30);
+  }
+
+  * { box-sizing: border-box; }
+  html, body { margin: 0; min-height: 100%; }
+  body {
+    background-color: var(--bg);
+    background-image: radial-gradient(var(--bg-dot) 1px, transparent 1px);
+    background-size: 24px 24px;
+    color: var(--ink);
+    font: 14px/1.6 "PingFang SC", "Microsoft YaHei UI", "Segoe UI", -apple-system, sans-serif;
+    overflow-x: hidden;
+    -webkit-font-smoothing: antialiased;
+    transition: background-color 0.3s ease, color 0.3s ease;
+  }
+
+  /* Dreamy Sky Aurora & Drifting 4-Point Stars */
+  .sky-backdrop {
+    position: fixed; inset: 0; z-index: -1; overflow: hidden; pointer-events: none;
+  }
+  .orb {
+    position: absolute; border-radius: 50%; filter: blur(95px);
+    animation: drift 20s ease-in-out infinite alternate;
+  }
+  .orb-1 { width: 620px; height: 620px; background: var(--orb-1); top: -220px; left: -120px; }
+  .orb-2 { width: 520px; height: 520px; background: var(--orb-2); top: -90px; right: -120px; animation-delay: -7s; }
+  .orb-3 { width: 500px; height: 500px; background: var(--orb-3); bottom: -220px; left: 30%; animation-delay: -13s; }
+  @keyframes drift {
+    0% { transform: translate(0, 0) scale(1); }
+    100% { transform: translate(32px, 22px) scale(1.07); }
+  }
+  .twinkle {
+    position: absolute; color: var(--accent); opacity: 0.24;
+    animation: twinkleAnim 5s ease-in-out infinite;
+  }
+  .twinkle.t1 { top: 14%; left: 7%; animation-delay: 0s; }
+  .twinkle.t2 { top: 28%; right: 8%; color: var(--violet); animation-delay: 1.4s; }
+  .twinkle.t3 { bottom: 18%; left: 11%; animation-delay: 2.8s; }
+  .twinkle.t4 { bottom: 26%; right: 13%; color: #f472b6; animation-delay: 0.9s; }
+  @keyframes twinkleAnim {
+    0%, 100% { opacity: 0.14; transform: scale(0.85) rotate(0deg); }
+    50% { opacity: 0.55; transform: scale(1.18) rotate(18deg); }
+  }
+
+  /* Unified Duotone SVG Icons */
+  .ico { width: 16px; height: 16px; flex-shrink: 0; display: inline-block; vertical-align: -2px; }
+  .ico-lg { width: 20px; height: 20px; }
+
+  /* Floating Anime HUD Topbar */
+  .header-wrap {
+    position: sticky; top: 0; z-index: 60;
+    padding: 14px 24px 8px;
+  }
+  .header {
+    max-width: 1180px; margin: 0 auto;
+    display: flex; align-items: center; justify-content: space-between; gap: 14px;
+    padding: 7px 12px 7px 9px;
+    border-radius: 999px;
+    background: var(--glass-strong);
+    backdrop-filter: blur(22px) saturate(1.45);
+    border: 1px solid var(--border);
+    box-shadow: var(--shadow), inset 0 1px 0 var(--border-hi);
+  }
+  .brand { display: flex; align-items: center; gap: 10px; }
+  .brand-ava-ring {
+    width: 40px; height: 40px; border-radius: 50%; padding: 2px;
+    background: var(--grad-sky);
+    box-shadow: 0 4px 14px rgba(93, 164, 255, 0.35);
+    cursor: pointer; transition: transform 0.25s cubic-bezier(.34,1.56,.64,1);
+  }
+  .brand-ava-ring:hover { transform: scale(1.1) rotate(-5deg); }
+  .brand-ava { width: 100%; height: 100%; border-radius: 50%; object-fit: cover; display: block; }
+  .brand-title {
+    font-weight: 800; font-size: 15px; letter-spacing: -0.01em;
+    background: var(--grad-sky); -webkit-background-clip: text; -webkit-text-fill-color: transparent;
+  }
+  .brand-sub {
+    display: block; font: 600 10.5px/1.1 "Cascadia Code", ui-monospace, monospace;
+    color: var(--ink-3); letter-spacing: 0.04em; margin-top: 2px;
+  }
+
+  .nav-pills {
+    display: flex; align-items: center; gap: 4px;
+    padding: 4px; border-radius: 999px;
+    background: var(--glass-soft); border: 1px solid var(--border);
+  }
+  .nav-pill {
+    display: inline-flex; align-items: center; gap: 7px;
+    padding: 7.5px 15px; border-radius: 999px; border: none;
+    background: transparent; color: var(--ink-2);
+    font: 600 13px/1 inherit; cursor: pointer;
+    transition: all 0.2s cubic-bezier(.22,1,.36,1);
+  }
+  .nav-pill:hover { color: var(--accent); background: var(--accent-soft); }
+  .nav-pill.active {
+    background: var(--grad-sky); color: #fff;
+    box-shadow: 0 5px 15px rgba(93, 164, 255, 0.36);
+  }
+  .nav-badge {
+    font: 700 10.5px/1 ui-monospace, monospace;
+    padding: 2px 6.5px; border-radius: 99px;
+    background: rgba(86, 125, 244, 0.13); color: var(--accent);
+  }
+  .nav-pill.active .nav-badge { background: rgba(255, 255, 255, 0.24); color: #fff; }
+
+  .hdr-right { display: flex; align-items: center; gap: 8px; }
+  .status-pill {
+    display: inline-flex; align-items: center; gap: 7px;
+    padding: 6px 13px; border-radius: 999px;
+    background: var(--ok-soft); color: var(--ok);
+    font: 700 12px/1 inherit;
+  }
+  .status-pill.off { background: var(--err-soft); color: var(--err); }
+  .live-dot {
+    width: 8px; height: 8px; border-radius: 50%; background: currentColor;
+    animation: ping 2.1s infinite;
+  }
+  .status-pill.off .live-dot { animation: none; }
+  @keyframes ping {
+    0% { box-shadow: 0 0 0 0 rgba(16, 185, 129, 0.55); }
+    70% { box-shadow: 0 0 0 7px rgba(16, 185, 129, 0); }
+    100% { box-shadow: 0 0 0 0 rgba(16, 185, 129, 0); }
+  }
+  .round-btn {
+    width: 35px; height: 35px; border-radius: 50%;
+    border: 1px solid var(--border); background: var(--glass);
+    color: var(--ink-2); display: grid; place-items: center;
+    cursor: pointer; transition: all 0.2s;
+  }
+  .round-btn:hover { color: var(--accent); border-color: var(--border-accent); transform: rotate(14deg); }
+
+  /* Main Container */
+  .container { max-width: 1180px; margin: 12px auto 52px; padding: 0 24px; }
+  .view { display: none; flex-direction: column; gap: 20px; animation: fadeRise 0.24s cubic-bezier(.22,1,.36,1); }
+  .view.active { display: flex; }
+  @keyframes fadeRise {
+    from { opacity: 0; transform: translateY(10px); }
+    to { opacity: 1; transform: translateY(0); }
+  }
+
+  /* Anime Glass Card with Subtle Corner Accents */
+  .card {
+    position: relative;
+    background: var(--glass);
+    backdrop-filter: blur(20px) saturate(1.35);
+    border: 1px solid var(--border);
+    border-radius: 22px;
+    padding: 22px;
+    box-shadow: var(--shadow), inset 0 1px 0 var(--border-hi);
+    transition: transform 0.2s ease, box-shadow 0.2s ease, border-color 0.2s ease;
+  }
+  .card.lift:hover { transform: translateY(-2px); box-shadow: var(--shadow-lg), inset 0 1px 0 var(--border-hi); border-color: var(--border-accent); }
+
+  /* Anime Hero Companion Banner */
+  .hero {
+    display: flex; align-items: center; justify-content: space-between; gap: 24px;
+    background: var(--grad-hero);
+    padding: 24px 28px;
+    overflow: hidden;
+  }
+  /* Subtle Anime HUD Watermark & Corner Brackets */
+  .hero-hud-tag {
+    position: absolute; top: 12px; right: 20px;
+    font: 700 10px/1 "Cascadia Code", ui-monospace, monospace;
+    letter-spacing: 0.14em; color: var(--accent); opacity: 0.55;
+    display: flex; align-items: center; gap: 6px;
+  }
+  .hero-bg-star {
+    position: absolute; right: 28px; bottom: -26px; width: 140px; height: 140px;
+    opacity: 0.08; color: var(--accent); pointer-events: none;
+  }
+  .hero-left { display: flex; align-items: center; gap: 22px; min-width: 0; z-index: 1; }
+
+  .mascot-stage {
+    position: relative; flex-shrink: 0; cursor: pointer;
+    user-select: none;
+  }
+  .mascot-halo {
+    width: 112px; height: 112px; border-radius: 28px; padding: 3px;
+    background: var(--grad-sky);
+    box-shadow: 0 14px 32px rgba(93, 164, 255, 0.34);
+    transform: rotate(-2deg);
+    transition: transform 0.3s cubic-bezier(.34,1.56,.64,1);
+  }
+  .mascot-stage:hover .mascot-halo { transform: rotate(2deg) scale(1.04); }
+  .mascot-stage.pop .mascot-halo { transform: scale(1.1) rotate(-3deg); }
+  .mascot-img {
+    width: 100%; height: 100%; border-radius: 25px; object-fit: cover; display: block;
+    background: #dbeafe;
+  }
+  .mascot-ribbon {
+    position: absolute; bottom: -8px; left: 50%; transform: translateX(-50%);
+    padding: 2.5px 10px; border-radius: 999px;
+    background: var(--grad-sky); color: #fff;
+    font: 800 10px/1.2 "Cascadia Code", ui-monospace, monospace;
+    letter-spacing: 0.06em; white-space: nowrap;
+    box-shadow: 0 4px 12px rgba(86, 125, 244, 0.4);
+  }
+  .float-star {
+    position: absolute; pointer-events: none; color: var(--accent);
+    animation: starPop 0.8s ease-out forwards;
+  }
+  @keyframes starPop {
+    0% { opacity: 1; transform: translate(0, 0) scale(0.5); }
+    100% { opacity: 0; transform: translate(var(--dx), var(--dy)) scale(1.3) rotate(45deg); }
+  }
+
+  .hero-copy { min-width: 0; }
+  .hero-name-row { display: flex; align-items: center; gap: 10px; flex-wrap: wrap; }
+  .hero-name { margin: 0; font-size: 22px; font-weight: 800; letter-spacing: -0.02em; }
+  .dialogue {
+    position: relative; margin-top: 10px;
+    padding: 10px 16px; border-radius: 4px 16px 16px 16px;
+    background: var(--glass-strong); border: 1px solid var(--border);
+    color: var(--ink-2); font-size: 13.5px; font-weight: 500;
+    box-shadow: 0 6px 18px rgba(72, 102, 178, 0.07);
+    display: inline-flex; align-items: center; gap: 8px;
+  }
+  .dialogue-dot {
+    width: 7px; height: 7px; border-radius: 50%; background: var(--accent);
+    flex-shrink: 0; animation: pulseSoft 1.8s infinite;
+  }
+  @keyframes pulseSoft { 0%,100% { opacity: 0.35; } 50% { opacity: 1; } }
+
+  .hero-actions { display: flex; align-items: center; gap: 10px; flex-wrap: wrap; z-index: 1; margin-top: 8px; }
+
+  /* Buttons */
+  .btn {
+    display: inline-flex; align-items: center; gap: 7px;
+    padding: 9px 16px; border-radius: 13px;
+    border: 1px solid var(--border); background: var(--glass-strong);
+    color: var(--ink); font: 600 13px/1.2 inherit; cursor: pointer;
+    transition: all 0.18s ease; text-decoration: none;
+  }
+  .btn:hover { border-color: var(--accent); color: var(--accent); transform: translateY(-1px); }
+  .btn.primary {
+    background: var(--grad-sky); color: #fff; border: none;
+    box-shadow: 0 6px 18px rgba(86, 125, 244, 0.32);
+  }
+  .btn.primary:hover { color: #fff; filter: brightness(1.06); }
+  .btn.danger { background: var(--err-soft); color: var(--err); border-color: transparent; }
+  .btn.danger:hover { border-color: var(--err); }
+  .btn.sm { padding: 6px 12px; font-size: 12.2px; border-radius: 10px; }
+
+  /* Bento KPIs */
+  .bento-4 { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 16px; }
+  .kpi { display: flex; align-items: center; justify-content: space-between; gap: 12px; padding: 19px 20px; }
+  .kpi-meta { min-width: 0; }
+  .kpi-lbl {
+    font-size: 12px; color: var(--ink-3); font-weight: 700;
+    display: flex; align-items: center; gap: 6px; margin-bottom: 6px;
+  }
+  .kpi-num { font-size: 23px; font-weight: 800; letter-spacing: -0.02em; line-height: 1.15; }
+  .kpi-sub { font-size: 11.8px; color: var(--ink-2); margin-top: 5px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+
+  .ring-wrap { width: 54px; height: 54px; flex-shrink: 0; position: relative; display: grid; place-items: center; }
+  .ring-wrap svg { transform: rotate(-90deg); width: 54px; height: 54px; }
+  .ring-bg { fill: none; stroke: var(--border); stroke-width: 5; }
+  .ring-fg { fill: none; stroke-width: 5; stroke-linecap: round; transition: stroke-dashoffset 0.5s ease; }
+  .ring-txt { position: absolute; font: 800 10.5px/1 "Cascadia Code", ui-monospace, monospace; color: var(--ink-2); }
+
+  /* Section Headings & Duotone Icon Boxes */
+  .bento-2 { display: grid; grid-template-columns: 1.32fr 1fr; gap: 18px; }
+  .card-hd { display: flex; align-items: center; justify-content: space-between; gap: 10px; margin-bottom: 16px; }
+  .card-hd-left { display: flex; align-items: center; gap: 10px; }
+  .ico-box {
+    width: 32px; height: 32px; border-radius: 10px; display: grid; place-items: center;
+    background: var(--accent-soft); color: var(--accent); flex-shrink: 0;
+  }
+  .ico-box.violet { background: var(--violet-soft); color: var(--violet); }
+  .ico-box.ok { background: var(--ok-soft); color: var(--ok); }
+  .ico-box.warn { background: var(--warn-soft); color: var(--warn); }
+  .card-hd h2 { margin: 0; font-size: 15.5px; font-weight: 800; letter-spacing: -0.01em; }
+
+  .chip {
+    display: inline-flex; align-items: center; gap: 4px;
+    padding: 3.5px 10px; border-radius: 999px; font-size: 11.5px; font-weight: 700;
+  }
+  .chip.ok { background: var(--ok-soft); color: var(--ok); }
+  .chip.warn { background: var(--warn-soft); color: var(--warn); }
+  .chip.err { background: var(--err-soft); color: var(--err); }
+  .chip.accent { background: var(--accent-soft); color: var(--accent); }
+  .chip.violet { background: var(--violet-soft); color: var(--violet); }
+
+  /* Safety Switches */
+  .switch-card {
+    display: flex; align-items: center; justify-content: space-between; gap: 14px;
+    padding: 13px 15px; border-radius: 15px;
+    background: var(--glass-soft); border: 1px solid var(--border);
+    margin-bottom: 10px;
+  }
+  .sw-title { font-weight: 700; font-size: 13.5px; }
+  .sw-desc { font-size: 12px; color: var(--ink-2); margin-top: 2px; }
+  .toggle {
+    width: 48px; height: 26px; border-radius: 999px; border: none; cursor: pointer;
+    background: rgba(135, 150, 184, 0.34); position: relative; transition: background 0.22s; flex-shrink: 0;
+  }
+  .toggle::after {
+    content: ""; position: absolute; top: 3px; left: 3px; width: 20px; height: 20px;
+    border-radius: 50%; background: #fff; box-shadow: 0 2px 6px rgba(36,50,82,0.22);
+    transition: transform 0.22s cubic-bezier(.34,1.56,.64,1);
+  }
+  .toggle.on { background: var(--grad-sky); }
+  .toggle.on::after { transform: translateX(22px); }
+
+  .ep-box {
+    margin-top: 12px; padding: 11px 14px; border-radius: 13px;
+    background: var(--glass-soft); border: 1px dashed var(--border-accent);
+  }
+
+  /* Tables */
+  table { width: 100%; border-collapse: collapse; font-size: 13px; }
+  th { text-align: left; font-size: 11.5px; color: var(--ink-3); font-weight: 700; padding: 8px 10px; border-bottom: 1px solid var(--border); }
+  td { padding: 11px 10px; border-bottom: 1px solid var(--border); }
+  tr:last-child td { border-bottom: none; }
+  tbody tr { transition: background 0.14s; }
+  tbody tr:hover { background: var(--accent-soft); }
+  .mono { font-family: "Cascadia Code", "JetBrains Mono", ui-monospace, Consolas, monospace; font-size: 12.2px; }
+  .bar-track { width: 78px; height: 6px; border-radius: 99px; background: var(--border); display: inline-block; vertical-align: middle; margin-right: 7px; overflow: hidden; }
+  .bar-fill { height: 100%; border-radius: 99px; background: var(--grad-sky); }
+
+  /* Translucent Porcelain-Glass Log Sheet (No Ugly Black Box!) */
+  .log-sheet {
+    border-radius: 16px; overflow: hidden;
+    background: var(--log-surface);
+    border: 1px solid var(--border);
+    box-shadow: inset 0 1px 0 var(--border-hi);
+  }
+  .log-sheet-hd {
+    display: flex; align-items: center; justify-content: space-between; gap: 10px;
+    padding: 9px 15px;
+    background: var(--glass-soft);
+    border-bottom: 1px solid var(--border);
+    font: 600 11.8px/1 "Cascadia Code", ui-monospace, monospace;
+    color: var(--ink-3);
+  }
+  .log-stream {
+    padding: 8px 10px; overflow-y: auto;
+    font: 12.3px/1.68 "Cascadia Code", "JetBrains Mono", ui-monospace, Consolas, monospace;
+    color: var(--ink);
+  }
+  .log-row {
+    display: grid; grid-template-columns: 84px 58px 72px 1fr; gap: 10px;
+    padding: 6px 10px; border-radius: 10px; align-items: start;
+    border-bottom: 1px dashed rgba(104, 138, 224, 0.11);
+    transition: background 0.14s;
+  }
+  .log-row:last-child { border-bottom: none; }
+  .log-row:hover { background: var(--log-row-hover); }
+  .l-ts { color: var(--ink-3); font-size: 11.6px; padding-top: 1px; }
+  .l-lvl { font-size: 10.5px; font-weight: 800; text-align: center; padding: 2px 6px; border-radius: 7px; letter-spacing: 0.03em; }
+  .l-lvl.INFO { background: var(--accent-soft); color: var(--accent); }
+  .l-lvl.WARN { background: var(--warn-soft); color: var(--warn); }
+  .l-lvl.ERROR { background: var(--err-soft); color: var(--err); }
+  .l-lvl.DEBUG { background: var(--glass-soft); color: var(--ink-3); }
+  .l-comp { color: var(--violet); font-weight: 700; overflow: hidden; text-overflow: ellipsis; }
+  .l-msg { word-break: break-word; color: var(--ink); font-weight: 500; }
+  .l-pill {
+    display: inline-block; margin-left: 6px; padding: 1px 7px; border-radius: 6px;
+    font-size: 11px; font-weight: 700;
+    background: var(--glass-soft); border: 1px solid var(--border); color: var(--ink-2);
+  }
+  .l-pill.fast { background: var(--ok-soft); border-color: transparent; color: var(--ok); }
+  .l-pill.slow { background: var(--warn-soft); border-color: transparent; color: var(--warn); }
+  .l-fields {
+    margin-top: 3px; padding: 4px 8px; border-radius: 8px;
+    background: var(--glass-soft); color: var(--ink-2);
+    font-size: 11.4px; display: inline-block; max-width: 100%; word-break: break-all;
+  }
+
+  /* Filter Toolbar */
+  .toolbar { display: flex; flex-wrap: wrap; align-items: center; gap: 10px; margin-bottom: 14px; }
+  .seg { display: inline-flex; padding: 3px; border-radius: 12px; background: var(--glass-soft); border: 1px solid var(--border); }
+  .seg button {
+    border: none; background: transparent; color: var(--ink-2);
+    padding: 6.5px 14px; border-radius: 9px; font: 700 12.2px/1 inherit; cursor: pointer; transition: all 0.15s;
+  }
+  .seg button.active { background: var(--grad-sky); color: #fff; box-shadow: 0 3px 10px rgba(86, 125, 244, 0.30); }
+  .input {
+    flex: 1; min-width: 220px; padding: 9px 14px; border-radius: 12px;
+    border: 1px solid var(--border); background: var(--glass-strong); color: var(--ink);
+    font: 13px inherit; outline: none; transition: all 0.15s;
+  }
+  .input:focus { border-color: var(--accent); box-shadow: 0 0 0 3px var(--accent-soft); }
+
+  /* Tools Grid */
+  .tools-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(305px, 1fr)); gap: 14px; }
+  .tool-item {
+    padding: 16px; border-radius: 16px; background: var(--glass-soft);
+    border: 1px solid var(--border); transition: all 0.18s;
+  }
+  .tool-item:hover { border-color: var(--border-accent); transform: translateY(-2px); background: var(--glass-strong); box-shadow: var(--shadow); }
+  .tool-hd { display: flex; align-items: center; justify-content: space-between; gap: 8px; margin-bottom: 7px; }
+  .tool-desc { font-size: 12.4px; color: var(--ink-2); min-height: 38px; margin-bottom: 10px; }
+  .tool-ft { display: flex; justify-content: space-between; font-size: 11.5px; color: var(--ink-3); }
+
+  .root-row {
+    display: flex; align-items: center; justify-content: space-between; gap: 12px;
+    padding: 10px 14px; border-radius: 13px; background: var(--glass-soft);
+    border: 1px solid var(--border); margin-bottom: 9px;
+  }
+  .root-path { display: flex; align-items: center; gap: 9px; color: var(--ink); }
+
+  /* Toast */
+  .toasts { position: fixed; right: 24px; bottom: 24px; z-index: 999; display: flex; flex-direction: column; gap: 8px; }
+  .toast {
+    padding: 11px 16px; border-radius: 14px;
+    background: var(--glass-strong); backdrop-filter: blur(18px);
+    border: 1px solid var(--border-accent); box-shadow: var(--shadow-lg);
+    color: var(--ink); font: 600 13px/1.3 inherit;
+    display: flex; align-items: center; gap: 9px; animation: fadeRise 0.2s ease;
+  }
+
+  ::-webkit-scrollbar { width: 7px; height: 7px; }
+  ::-webkit-scrollbar-track { background: transparent; }
+  ::-webkit-scrollbar-thumb { background: rgba(104, 138, 224, 0.24); border-radius: 99px; }
+  ::-webkit-scrollbar-thumb:hover { background: rgba(104, 138, 224, 0.42); }
+
+  @media (max-width: 1020px) {
+    .bento-4 { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+    .bento-2 { grid-template-columns: 1fr; }
+    .hero { flex-direction: column; align-items: flex-start; }
+  }
+  @media (max-width: 720px) {
+    .header { border-radius: 22px; flex-wrap: wrap; }
+    .bento-4 { grid-template-columns: 1fr; }
+    .log-row { grid-template-columns: 72px 50px 1fr; }
+    .l-comp { display: none; }
+  }
+</style>
+</head>
+<body>
+  <div class="sky-backdrop">
+    <div class="orb orb-1"></div>
+    <div class="orb orb-2"></div>
+    <div class="orb orb-3"></div>
+    <svg class="twinkle t1" width="22" height="22" viewBox="0 0 24 24" fill="currentColor"><path d="M12 2L14.5 9.5L22 12L14.5 14.5L12 22L9.5 14.5L2 12L9.5 9.5L12 2Z"/></svg>
+    <svg class="twinkle t2" width="16" height="16" viewBox="0 0 24 24" fill="currentColor"><path d="M12 2L14.5 9.5L22 12L14.5 14.5L12 22L9.5 14.5L2 12L9.5 9.5L12 2Z"/></svg>
+    <svg class="twinkle t3" width="18" height="18" viewBox="0 0 24 24" fill="currentColor"><path d="M12 2L14.5 9.5L22 12L14.5 14.5L12 22L9.5 14.5L2 12L9.5 9.5L12 2Z"/></svg>
+    <svg class="twinkle t4" width="14" height="14" viewBox="0 0 24 24" fill="currentColor"><path d="M12 2L14.5 9.5L22 12L14.5 14.5L12 22L9.5 14.5L2 12L9.5 9.5L12 2Z"/></svg>
+  </div>
+
+  <div class="header-wrap">
+    <header class="header">
+      <div class="brand">
+        <div class="brand-ava-ring" onclick="switchView('overview')" title="回到首页">
+          <img class="brand-ava" src="/assets/gemini-chan.png?v=3" alt="Gemini娘" />
+        </div>
+        <div>
+          <span class="brand-title">Gemini娘 · 星海中枢</span>
+          <span class="brand-sub" id="hdrVer">GO NATIVE // v3.0</span>
+        </div>
+      </div>
+
+      <nav class="nav-pills">
+        <button class="nav-pill active" data-view="overview" onclick="switchView('overview')">
+          <svg class="ico" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M12 3l2.2 6.8L21 12l-6.8 2.2L12 21l-2.2-6.8L3 12l6.8-2.2L12 3z"/></svg>
+          总览
+        </button>
+        <button class="nav-pill" data-view="logs" onclick="switchView('logs')">
+          <svg class="ico" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8z"/><polyline points="14 2 14 8 20 8"/><line x1="8" y1="13" x2="16" y2="13"/><line x1="8" y1="17" x2="13" y2="17"/></svg>
+          实时日志 <span class="nav-badge" id="navLogCnt">0</span>
+        </button>
+        <button class="nav-pill" data-view="tools" onclick="switchView('tools')">
+          <svg class="ico" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect x="3" y="3" width="7" height="7" rx="2"/><rect x="14" y="3" width="7" height="7" rx="2"/><rect x="14" y="14" width="7" height="7" rx="2"/><rect x="3" y="14" width="7" height="7" rx="2"/></svg>
+          技能与目录 <span class="nav-badge" id="navToolCnt">22</span>
+        </button>
+        <button class="nav-pill" data-view="checkpoints" onclick="switchView('checkpoints')">
+          <svg class="ico" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M3 12a9 9 0 1 0 9-9 9.75 9.75 0 0 0-6.74 2.74L3 8"/><path d="M3 3v5h5"/></svg>
+          时光回滚 <span class="nav-badge" id="navCpCnt">0</span>
+        </button>
+      </nav>
+
+      <div class="hdr-right">
+        <div class="status-pill" id="hdrTunBadge"><span class="live-dot"></span><span id="hdrTunTxt">隧道在线</span></div>
+        <button class="round-btn" onclick="toggleTheme()" title="切换晨光 / 星夜主题" id="themeBtn">
+          <svg class="ico" id="themeSvg" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M21 12.79A9 9 0 1 1 11.21 3 7 7 0 0 0 21 12.79z"/></svg>
+        </button>
+      </div>
+    </header>
+  </div>
+
+  <main class="container">
+    <!-- OVERVIEW -->
+    <section class="view active" id="view-overview">
+      <div class="card hero">
+        <div class="hero-hud-tag">
+          <svg width="11" height="11" viewBox="0 0 24 24" fill="currentColor"><path d="M12 2L14.5 9.5L22 12L14.5 14.5L12 22L9.5 14.5L2 12L9.5 9.5L12 2Z"/></svg>
+          GEMINI.COMPANION // LINK.ACTIVE
+        </div>
+        <svg class="hero-bg-star" viewBox="0 0 24 24" fill="currentColor"><path d="M12 1L14.8 9.2L23 12L14.8 14.8L12 23L9.2 14.8L1 12L9.2 9.2L12 1Z"/></svg>
+
+        <div class="hero-left">
+          <div class="mascot-stage" id="mascotStage" onclick="pokeMascot()" title="戳一戳 Gemini娘">
+            <div class="mascot-halo">
+              <img class="mascot-img" src="/assets/gemini-chan.png?v=3" alt="Gemini娘" />
+            </div>
+            <div class="mascot-ribbon">GEMINI-CHAN</div>
+          </div>
+          <div class="hero-copy">
+            <div class="hero-name-row">
+              <h1 class="hero-name">欢迎回来，主人</h1>
+              <span class="chip ok" id="heroModeChip">全能模式</span>
+            </div>
+            <div class="dialogue">
+              <span class="dialogue-dot"></span>
+              <span id="heroSpeech">Cloudflare 星海隧道已连接，22 项本地技能随时听候差遣～</span>
+            </div>
+          </div>
+        </div>
+
+        <div class="hero-actions">
+          <button class="btn" onclick="copyEndpoint()">
+            <svg class="ico" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect x="9" y="9" width="13" height="13" rx="2"/><path d="M5 15H4a2 2 0 0 1-2-2V4a2 2 0 0 1 2-2h9a2 2 0 0 1 2 2v1"/></svg>
+            复制接入地址
+          </button>
+          <button class="btn primary" onclick="refreshAll(true)">
+            <svg class="ico" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><polyline points="23 4 23 10 17 10"/><path d="M20.49 15a9 9 0 1 1-2.12-9.36L23 10"/></svg>
+            同步状态
+          </button>
+        </div>
+      </div>
+
+      <div class="bento-4">
+        <div class="card lift kpi">
+          <div class="kpi-meta">
+            <div class="kpi-lbl">
+              <svg class="ico" style="width:14px;height:14px;color:var(--ok)" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2"><path d="M5 12.55a11 11 0 0 1 14.08 0"/><path d="M8.53 16.11a6 6 0 0 1 6.95 0"/><line x1="12" y1="20" x2="12.01" y2="20"/></svg>
+              Cloudflare 隧道
+            </div>
+            <div class="kpi-num" id="kTunVal" style="color:var(--ok)">在线</div>
+            <div class="kpi-sub" id="kTunSub">转发 0 次 · 重连 0 次</div>
+          </div>
+          <div class="ring-wrap">
+            <svg viewBox="0 0 54 54"><circle class="ring-bg" cx="27" cy="27" r="22"/><circle class="ring-fg" id="ringTun" cx="27" cy="27" r="22" stroke="#10b981" stroke-dasharray="138.2" stroke-dashoffset="0"/></svg>
+            <span class="ring-txt" id="ringTunTxt">ON</span>
+          </div>
+        </div>
+
+        <div class="card lift kpi">
+          <div class="kpi-meta">
+            <div class="kpi-lbl">
+              <svg class="ico" style="width:14px;height:14px;color:var(--accent)" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2"><rect x="4" y="4" width="16" height="16" rx="3"/><rect x="9" y="9" width="6" height="6" rx="1"/></svg>
+              Go 运行时内存
+            </div>
+            <div class="kpi-num" id="kMemVal">-</div>
+            <div class="kpi-sub" id="kMemSub">-</div>
+          </div>
+          <div class="ring-wrap">
+            <svg viewBox="0 0 54 54"><circle class="ring-bg" cx="27" cy="27" r="22"/><circle class="ring-fg" id="ringMem" cx="27" cy="27" r="22" stroke="#5da4ff" stroke-dasharray="138.2" stroke-dashoffset="120"/></svg>
+            <span class="ring-txt" id="ringMemTxt">轻</span>
+          </div>
+        </div>
+
+        <div class="card lift kpi">
+          <div class="kpi-meta">
+            <div class="kpi-lbl">
+              <svg class="ico" style="width:14px;height:14px;color:var(--violet)" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2"><circle cx="12" cy="12" r="9"/><polyline points="12 7 12 12 15 14"/></svg>
+              稳定运行时长
+            </div>
+            <div class="kpi-num" id="kUpVal">-</div>
+            <div class="kpi-sub" id="kUpSub">Go 原生单进程</div>
+          </div>
+          <div class="ring-wrap">
+            <svg viewBox="0 0 54 54"><circle class="ring-bg" cx="27" cy="27" r="22"/><circle class="ring-fg" cx="27" cy="27" r="22" stroke="#8e82ff" stroke-dasharray="138.2" stroke-dashoffset="26"/></svg>
+            <span class="ring-txt">GO</span>
+          </div>
+        </div>
+
+        <div class="card lift kpi">
+          <div class="kpi-meta">
+            <div class="kpi-lbl">
+              <svg class="ico" style="width:14px;height:14px;color:#ec4899" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2"><path d="M12 2l2.4 7.2L22 12l-7.6 2.8L12 22l-2.4-7.2L2 12l7.6-2.8L12 2z"/></svg>
+              已挂载技能
+            </div>
+            <div class="kpi-num" id="kToolVal">22 项</div>
+            <div class="kpi-sub" id="kToolSub">累计调用 0 次</div>
+          </div>
+          <div class="ring-wrap">
+            <svg viewBox="0 0 54 54"><circle class="ring-bg" cx="27" cy="27" r="22"/><circle class="ring-fg" cx="27" cy="27" r="22" stroke="#c68cff" stroke-dasharray="138.2" stroke-dashoffset="12"/></svg>
+            <span class="ring-txt">MCP</span>
+          </div>
+        </div>
+      </div>
+
+      <div class="bento-2">
+        <div class="card">
+          <div class="card-hd">
+            <div class="card-hd-left">
+              <div class="ico-box"><svg class="ico" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><polyline points="22 12 18 12 15 21 9 3 6 12 2 12"/></svg></div>
+              <h2>技能调用耗时排行</h2>
+            </div>
+            <span class="chip accent" id="ovCallsChip">0 次</span>
+          </div>
+          <table>
+            <thead><tr><th>工具</th><th>次数</th><th>异常</th><th>平均耗时</th><th>峰值</th></tr></thead>
+            <tbody id="ovMetrics"><tr><td colspan="5" style="text-align:center;color:var(--ink-3);padding:26px">暂无调用记录，快去 Gemini 里给 Gemini娘派点活吧～</td></tr></tbody>
+          </table>
+        </div>
+
+        <div class="card">
+          <div class="card-hd">
+            <div class="card-hd-left">
+              <div class="ico-box violet"><svg class="ico" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M12 22s8-4 8-10V5l-8-3-8 3v7c0 6 8 10 8 10z"/></svg></div>
+              <h2>安全守护开关</h2>
+            </div>
+            <span class="chip ok" id="ovPolicyChip">畅通无阻</span>
+          </div>
+          <div class="switch-card">
+            <div>
+              <div class="sw-title">全局只读守护（Read-Only）</div>
+              <div class="sw-desc">拦截一切文件修改、删除与桌面键鼠操控</div>
+            </div>
+            <button class="toggle" id="swRO" aria-label="全局只读守护（Read-Only）" onclick="togglePolicy('ro')"></button>
+          </div>
+          <div class="switch-card">
+            <div>
+              <div class="sw-title">禁止终端与脚本执行</div>
+              <div class="sw-desc">暂停 PowerShell、Python/Node 与 agy 派活</div>
+            </div>
+            <button class="toggle" id="swSH" aria-label="禁止终端与脚本执行" onclick="togglePolicy('sh')"></button>
+          </div>
+          <div class="ep-box">
+            <div style="display:flex;align-items:center;justify-content:space-between;gap:8px;margin-bottom:4px">
+              <div class="kpi-lbl" style="margin:0">永久公网接入点（已脱敏）</div>
+              <button class="btn danger sm" id="btnRotate" style="padding:3px 9px;font-size:11.5px" onclick="rotateSecret()" title="需要连点两次确认，防止误触">一键换锁</button>
+            </div>
+            <div class="mono" style="color:var(--accent);word-break:break-all" id="ovEndpoint">-</div>
+            <div id="rotatedBox" style="display:none;margin-top:8px;padding:8px 10px;border-radius:10px;background:var(--warn-soft);font-size:12px">
+              <div style="font-weight:700;color:var(--warn);margin-bottom:4px">新密钥已生效（旧链接已失效，请重新粘贴到 Gemini）：</div>
+              <div class="mono" style="word-break:break-all;color:var(--ink)" id="rotatedUrl"></div>
+            </div>
+          </div>
+        </div>
+      </div>
+
+      <!-- Light Porcelain-Glass Recent Logs -->
+      <div class="card">
+        <div class="card-hd" style="margin-bottom:12px">
+          <div class="card-hd-left">
+            <div class="ico-box ok"><svg class="ico" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8z"/><polyline points="14 2 14 8 20 8"/><line x1="8" y1="13" x2="16" y2="13"/><line x1="8" y1="17" x2="13" y2="17"/></svg></div>
+            <h2>最近运行日志</h2>
+          </div>
+          <button class="btn sm" onclick="switchView('logs')">
+            查看完整日志台
+            <svg class="ico" style="width:14px;height:14px" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><line x1="5" y1="12" x2="19" y2="12"/><polyline points="12 5 19 12 12 19"/></svg>
+          </button>
+        </div>
+        <div class="log-sheet">
+          <div class="log-sheet-hd">
+            <span id="ovLogFile">logs/mcp-hub.log</span>
+            <span>AUTO-ROTATE 5MB × 5</span>
+          </div>
+          <div class="log-stream" id="ovLogs" style="height:220px"></div>
+        </div>
+      </div>
+    </section>
+
+    <!-- LOGS VIEW -->
+    <section class="view" id="view-logs">
+      <div class="card">
+        <div class="card-hd">
+          <div class="card-hd-left">
+            <div class="ico-box ok"><svg class="ico" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8z"/><polyline points="14 2 14 8 20 8"/><line x1="8" y1="13" x2="16" y2="13"/><line x1="8" y1="17" x2="13" y2="17"/></svg></div>
+            <h2>全链路排障日志台</h2>
+          </div>
+          <div style="display:flex;gap:8px">
+            <button class="btn sm" id="btnPause" onclick="togglePause()">
+              <svg class="ico" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><rect x="6" y="4" width="4" height="16"/><rect x="14" y="4" width="4" height="16"/></svg>
+              <span>暂停滚动</span>
+            </button>
+            <a class="btn primary sm" href="/api/logs/download">
+              <svg class="ico" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"/><polyline points="7 10 12 15 17 10"/><line x1="12" y1="15" x2="12" y2="3"/></svg>
+              导出 .log
+            </a>
+          </div>
+        </div>
+
+        <div class="toolbar">
+          <div class="seg" id="lvlSeg">
+            <button class="active" onclick="setLevel('ALL', this)">全部</button>
+            <button onclick="setLevel('INFO', this)">INFO</button>
+            <button onclick="setLevel('WARN', this)">WARN</button>
+            <button onclick="setLevel('ERROR', this)">ERROR</button>
+          </div>
+          <input class="input" id="logQ" placeholder="按工具名、req_id、报错关键词筛选..." oninput="loadLogs()" />
+          <button class="btn sm" onclick="loadLogs()">刷新</button>
+        </div>
+
+        <div class="log-sheet">
+          <div class="log-sheet-hd">
+            <span id="fullLogFile">mcp-hub.log</span>
+            <span>SECRET SHIELD ON</span>
+          </div>
+          <div class="log-stream" id="fullLogs" style="height:calc(100vh - 300px);min-height:380px"></div>
+        </div>
+      </div>
+    </section>
+
+    <!-- TOOLS & ROOTS VIEW -->
+    <section class="view" id="view-tools">
+      <div class="card">
+        <div class="card-hd">
+          <div class="card-hd-left">
+            <div class="ico-box"><svg class="ico" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M22 19a2 2 0 0 1-2 2H4a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h5l2 3h9a2 2 0 0 1 2 2z"/></svg></div>
+            <h2>本地目录白名单（Allowed Roots）</h2>
+          </div>
+          <span class="chip ok">软链接 & 路径穿越防护</span>
+        </div>
+        <div id="rootsList"></div>
+        <div style="display:flex;gap:10px;margin-top:12px">
+          <input class="input" id="newRoot" placeholder="输入允许 Gemini 访问的绝对路径，如 D:\Projects" />
+          <button class="btn primary" onclick="addRoot()">
+            <svg class="ico" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2"><line x1="12" y1="5" x2="12" y2="19"/><line x1="5" y1="12" x2="19" y2="12"/></svg>
+            添加目录
+          </button>
+        </div>
+      </div>
+
+      <div class="card">
+        <div class="card-hd">
+          <div class="card-hd-left">
+            <div class="ico-box violet"><svg class="ico" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect x="3" y="3" width="7" height="7" rx="2"/><rect x="14" y="3" width="7" height="7" rx="2"/><rect x="14" y="14" width="7" height="7" rx="2"/><rect x="3" y="14" width="7" height="7" rx="2"/></svg></div>
+            <h2>已装载原生技能矩阵</h2>
+          </div>
+          <span class="chip violet" id="toolsTag">22 技能</span>
+        </div>
+        <div class="tools-grid" id="toolsGrid"></div>
+      </div>
+    </section>
+
+    <!-- CHECKPOINTS VIEW -->
+    <section class="view" id="view-checkpoints">
+      <div class="card">
+        <div class="card-hd">
+          <div class="card-hd-left">
+            <div class="ico-box warn"><svg class="ico" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M3 12a9 9 0 1 0 9-9 9.75 9.75 0 0 0-6.74 2.74L3 8"/><path d="M3 3v5h5"/></svg></div>
+            <h2>文件时光机（自动检查点）</h2>
+          </div>
+          <button class="btn sm" onclick="loadCheckpoints()">刷新列表</button>
+        </div>
+        <table>
+          <thead><tr><th>时间</th><th>检查点 ID</th><th>动作</th><th>文件路径</th><th style="text-align:right">回滚</th></tr></thead>
+          <tbody id="cpBody"><tr><td colspan="5" style="text-align:center;color:var(--ink-3);padding:32px">还没有文件修改记录哦</td></tr></tbody>
+        </table>
+      </div>
+    </section>
+  </main>
+
+  <div class="toasts" id="toasts"></div>
+
+<script>
+let state = {};
+let logLevel = 'ALL';
+let paused = false;
+let activeView = 'overview';
+let pokeIdx = 0;
+
+const pokeLines = [
+  '诶？不要一直戳我啦，有代码要写就尽管吩咐我吧！',
+  'Go 原生单进程轻飘飘的，只占几兆内存，完全不拖慢电脑哦～',
+  '每次改代码前我都会悄悄留好时光检查点，翻车也能一键救回来！',
+  'Cloudflare 永久星海隧道稳稳连着，重启电脑我也会自己醒过来～'
+];
+
+function pokeMascot() {
+  const stage = document.getElementById('mascotStage');
+  stage.classList.remove('pop');
+  void stage.offsetWidth;
+  stage.classList.add('pop');
+  setTimeout(() => stage.classList.remove('pop'), 320);
+
+  for (let i = 0; i < 4; i++) {
+    const s = document.createElement('div');
+    s.className = 'float-star';
+    s.innerHTML = '<svg width="14" height="14" viewBox="0 0 24 24" fill="currentColor"><path d="M12 2L14.5 9.5L22 12L14.5 14.5L12 22L9.5 14.5L2 12L9.5 9.5L12 2Z"/></svg>';
+    s.style.left = (40 + Math.random() * 35) + 'px';
+    s.style.top = (20 + Math.random() * 40) + 'px';
+    s.style.setProperty('--dx', ((Math.random() - 0.5) * 90).toFixed(0) + 'px');
+    s.style.setProperty('--dy', (-35 - Math.random() * 45).toFixed(0) + 'px');
+    stage.appendChild(s);
+    setTimeout(() => s.remove(), 820);
+  }
+  document.getElementById('heroSpeech').textContent = pokeLines[pokeIdx++ % pokeLines.length];
+}
+
+function toast(msg, isErr) {
+  const wrap = document.getElementById('toasts');
+  const d = document.createElement('div');
+  d.className = 'toast';
+  const color = isErr ? 'var(--err)' : 'var(--accent)';
+  const icon = isErr
+    ? `<svg class="ico" style="color:${color}" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2"><circle cx="12" cy="12" r="10"/><line x1="12" y1="8" x2="12" y2="12"/><line x1="12" y1="16" x2="12.01" y2="16"/></svg>`
+    : `<svg class="ico" style="color:${color}" viewBox="0 0 24 24" fill="currentColor"><path d="M12 2L14.5 9.5L22 12L14.5 14.5L12 22L9.5 14.5L2 12L9.5 9.5L12 2Z"/></svg>`;
+  d.innerHTML = `${icon}<span>${esc(msg)}</span>`;
+  wrap.appendChild(d);
+  setTimeout(() => { d.style.opacity = '0'; d.style.transition = 'opacity 0.25s'; setTimeout(() => d.remove(), 260); }, 2800);
+}
+
+function updateThemeIcon(theme) {
+  const svg = document.getElementById('themeSvg');
+  if (theme === 'light') {
+    svg.innerHTML = '<path d="M21 12.79A9 9 0 1 1 11.21 3 7 7 0 0 0 21 12.79z"/>';
+  } else {
+    svg.innerHTML = '<circle cx="12" cy="12" r="5"/><line x1="12" y1="1" x2="12" y2="3"/><line x1="12" y1="21" x2="12" y2="23"/><line x1="4.22" y1="4.22" x2="5.64" y2="5.64"/><line x1="18.36" y1="18.36" x2="19.78" y2="19.78"/><line x1="1" y1="12" x2="3" y2="12"/><line x1="21" y1="12" x2="23" y2="12"/><line x1="4.22" y1="19.78" x2="5.64" y2="18.36"/><line x1="18.36" y1="5.64" x2="19.78" y2="4.22"/>';
+  }
+}
+
+function toggleTheme() {
+  const html = document.documentElement;
+  const next = html.getAttribute('data-theme') === 'light' ? 'dark' : 'light';
+  html.setAttribute('data-theme', next);
+  localStorage.setItem('gemini_chan_theme', next);
+  updateThemeIcon(next);
+}
+(function(){
+  const saved = localStorage.getItem('gemini_chan_theme') || 'light';
+  document.documentElement.setAttribute('data-theme', saved);
+  updateThemeIcon(saved);
+})();
+
+function switchView(v) {
+  activeView = v;
+  document.querySelectorAll('.view').forEach(el => el.classList.remove('active'));
+  document.getElementById('view-' + v).classList.add('active');
+  document.querySelectorAll('.nav-pill').forEach(b => b.classList.toggle('active', b.dataset.view === v));
+  if (v === 'tools') loadTools();
+  if (v === 'checkpoints') loadCheckpoints();
+  if (v === 'logs') loadLogs();
+}
+
+function esc(s) {
+  return String(s ?? '').replace(/[&<>"]/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;'}[c]));
+}
+
+function fmtUp(sec) {
+  if (!sec || sec < 60) return (sec || 0) + 's';
+  const h = Math.floor(sec / 3600), m = Math.floor((sec % 3600) / 60);
+  return h > 0 ? `${h}h ${m}m` : `${m}m ${sec % 60}s`;
+}
+
+function renderLogs(list) {
+  if (!list || !list.length) return '<div style="color:var(--ink-3);text-align:center;padding:34px">暂无符合条件的日志记录</div>';
+  return list.map(e => {
+    const ts = (e.time || '').slice(11, 23);
+    let pills = '';
+    if (e.req_id) pills += `<span class="l-pill">${esc(e.req_id)}</span>`;
+    if (e.duration_ms > 0) pills += `<span class="l-pill ${e.duration_ms > 500 ? 'slow' : 'fast'}">${e.duration_ms}ms</span>`;
+    const fields = e.fields && Object.keys(e.fields).length ? `<div><span class="l-fields">${esc(JSON.stringify(e.fields))}</span></div>` : '';
+    return `<div class="log-row">
+      <span class="l-ts">${esc(ts)}</span>
+      <span class="l-lvl ${esc(e.level)}">${esc(e.level)}</span>
+      <span class="l-comp">${esc(e.component)}</span>
+      <div class="l-msg">${esc(e.msg)}${pills}${fields}</div>
+    </div>`;
+  }).join('');
+}
+
+async function loadStatus() {
+  try {
+    const r = await fetch('/api/status');
+    state = await r.json();
+    const tun = state.tunnel || {};
+    const totalCalls = (state.metrics || []).reduce((a, m) => a + m.calls, 0);
+
+    document.getElementById('hdrVer').textContent = 'GO NATIVE // v' + state.version;
+    document.getElementById('navToolCnt').textContent = state.toolCount;
+
+    const hb = document.getElementById('hdrTunBadge');
+    hb.className = 'status-pill' + (tun.connected ? '' : ' off');
+    document.getElementById('hdrTunTxt').textContent = tun.connected ? '隧道在线' : '重连中';
+
+    const speech = document.getElementById('heroSpeech');
+    const modeChip = document.getElementById('heroModeChip');
+    if (!tun.connected) {
+      modeChip.textContent = '重连中'; modeChip.className = 'chip err';
+      speech.textContent = '正在重新连接 Cloudflare 星海隧道，稍等片刻哦…';
+    } else if (state.readOnlyMode) {
+      modeChip.textContent = '只读守护'; modeChip.className = 'chip warn';
+      speech.textContent = '已开启只读守护模式！我只会帮忙查看和分析，绝不改动任何文件～';
+    } else {
+      modeChip.textContent = '全能模式'; modeChip.className = 'chip ok';
+      if (pokeIdx === 0) {
+        speech.textContent = totalCalls > 0
+          ? `Cloudflare 星海隧道稳稳在线，已高效完成 ${totalCalls} 次技能调用～`
+          : `Cloudflare 永久隧道在线，${state.toolCount} 项本地技能随时听候差遣～`;
+      }
+    }
+
+    const kt = document.getElementById('kTunVal');
+    kt.textContent = tun.connected ? '在线' : '离线';
+    kt.style.color = tun.connected ? 'var(--ok)' : 'var(--err)';
+    document.getElementById('kTunSub').textContent = `转发 ${tun.requestsProxied || 0} 次 · 重连 ${tun.reconnects || 0} 次`;
+    document.getElementById('ringTun').style.stroke = tun.connected ? '#10b981' : '#e11d64';
+    document.getElementById('ringTun').style.strokeDashoffset = tun.connected ? '0' : '110';
+    document.getElementById('ringTunTxt').textContent = tun.connected ? 'ON' : 'OFF';
+
+    const mem = state.memAllocMB || 0;
+    document.getElementById('kMemVal').textContent = mem.toFixed(1) + ' MB';
+    document.getElementById('kMemSub').textContent = `Sys ${(state.memSysMB||0).toFixed(1)} MB · ${state.goroutines} 协程`;
+    const memRatio = Math.min(1, mem / 24);
+    document.getElementById('ringMem').style.strokeDashoffset = (138.2 * (1 - Math.max(0.08, memRatio))).toFixed(1);
+    document.getElementById('ringMemTxt').textContent = Math.max(1, Math.round(memRatio * 100)) + '%';
+
+    document.getElementById('kUpVal').textContent = fmtUp(state.uptimeSec);
+    document.getElementById('kUpSub').textContent = `PID ${state.pid} · Go 原生`;
+
+    document.getElementById('kToolVal').textContent = state.toolCount + ' 项';
+    document.getElementById('kToolSub').textContent = `累计调用 ${totalCalls} 次`;
+    document.getElementById('ovCallsChip').textContent = `${totalCalls} 次调用`;
+
+    document.getElementById('swRO').classList.toggle('on', !!state.readOnlyMode);
+    document.getElementById('swSH').classList.toggle('on', !!state.disableShell);
+    const pc = document.getElementById('ovPolicyChip');
+    if (state.readOnlyMode) { pc.textContent = '只读保护'; pc.className = 'chip warn'; }
+    else if (state.disableShell) { pc.textContent = '已禁终端'; pc.className = 'chip warn'; }
+    else { pc.textContent = '畅通无阻'; pc.className = 'chip ok'; }
+
+    document.getElementById('ovEndpoint').textContent = state.endpoint || '仅本机模式';
+    if (state.textLogFile) {
+      document.getElementById('ovLogFile').textContent = state.textLogFile;
+      document.getElementById('fullLogFile').textContent = state.textLogFile;
+    }
+
+    const mb = document.getElementById('ovMetrics');
+    const ms = state.metrics || [];
+    if (!ms.length) {
+      mb.innerHTML = '<tr><td colspan="5" style="text-align:center;color:var(--ink-3);padding:26px">暂无调用记录，快去 Gemini 里给 Gemini娘派点活吧～</td></tr>';
+    } else {
+      const mx = Math.max(...ms.map(x => x.avgMs), 10);
+      mb.innerHTML = ms.slice(0, 7).map(m => {
+        const pct = Math.min(100, Math.max(10, Math.round((m.avgMs / mx) * 100)));
+        return `<tr>
+          <td class="mono" style="font-weight:700">${esc(m.name)}</td>
+          <td>${m.calls}</td>
+          <td>${m.errors ? `<span class="chip err">${m.errors}</span>` : '<span style="color:var(--ink-3)">0</span>'}</td>
+          <td><span class="bar-track"><span class="bar-fill" style="width:${pct}%"></span></span><span class="mono">${Math.round(m.avgMs)}ms</span></td>
+          <td class="mono" style="color:var(--ink-2)">${m.maxMs}ms</td>
+        </tr>`;
+      }).join('');
+    }
+    renderRoots(state.allowedRoots || []);
+  } catch (e) {}
+}
+
+async function loadLogs() {
+  try {
+    const q = encodeURIComponent(document.getElementById('logQ').value || '');
+    const [rAll, rF] = await Promise.all([
+      fetch('/api/logs?level=ALL&limit=100'),
+      fetch(`/api/logs?level=${logLevel}&q=${q}&limit=200`)
+    ]);
+    const all = (await rAll.json()).logs || [];
+    const filt = (await rF.json()).logs || [];
+    const errs = all.filter(x => x.level === 'ERROR').length;
+    document.getElementById('navLogCnt').textContent = errs ? `${errs}错` : all.length;
+
+    const ov = document.getElementById('ovLogs');
+    ov.innerHTML = renderLogs(all.slice(-12));
+    ov.scrollTop = ov.scrollHeight;
+
+    const fl = document.getElementById('fullLogs');
+    const nearBot = fl.scrollHeight - fl.scrollTop - fl.clientHeight < 60;
+    fl.innerHTML = renderLogs(filt);
+    if (!paused && nearBot) fl.scrollTop = fl.scrollHeight;
+  } catch {}
+}
+
+async function loadTools() {
+  const d = await (await fetch('/api/tools')).json();
+  const list = d.tools || [];
+  document.getElementById('toolsTag').textContent = `${list.length} 项技能`;
+  document.getElementById('toolsGrid').innerHTML = list.map(t => `
+    <div class="tool-item">
+      <div class="tool-hd">
+        <span class="mono" style="font-weight:800;font-size:13.2px">${esc(t.name)}</span>
+        <span class="chip ${t.readOnly ? 'ok' : 'warn'}">${t.readOnly ? '只读' : '写入/执行'}</span>
+      </div>
+      <div class="tool-desc">${esc(t.description)}</div>
+      <div class="tool-ft">
+        <span>调用 ${t.calls} 次${t.errors ? ` · <b style="color:var(--err)">${t.errors}错</b>` : ''}</span>
+        <span class="mono">${t.calls ? Math.round(t.avgMs) + 'ms' : '待命中'}</span>
+      </div>
+    </div>
+  `).join('');
+}
+
+function renderRoots(roots) {
+  const el = document.getElementById('rootsList');
+  if (!el) return;
+  const folderSvg = '<svg class="ico" style="color:var(--accent)" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M22 19a2 2 0 0 1-2 2H4a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h5l2 3h9a2 2 0 0 1 2 2z"/></svg>';
+  el.innerHTML = roots.map(p => `
+    <div class="root-row">
+      <span class="root-path mono" style="font-size:13px">${folderSvg}<span>${esc(p)}</span></span>
+      <button class="btn danger sm" onclick="removeRoot(${JSON.stringify(p)})">移除</button>
+    </div>
+  `).join('') || '<div style="color:var(--ink-3);padding:8px">暂无目录</div>';
+}
+
+async function addRoot() {
+  const inp = document.getElementById('newRoot');
+  const p = inp.value.trim();
+  if (!p) return;
+  const r = await fetch('/api/roots', { method:'POST', headers:{'Content-Type':'application/json'}, body:JSON.stringify({action:'add', path:p}) });
+  if (!r.ok) { toast(await r.text(), true); return; }
+  inp.value = '';
+  toast('已添加白名单目录：' + p);
+  loadStatus();
+}
+
+async function removeRoot(p) {
+  const r = await fetch('/api/roots', { method:'POST', headers:{'Content-Type':'application/json'}, body:JSON.stringify({action:'remove', path:p}) });
+  if (!r.ok) { toast(await r.text(), true); return; }
+  toast('已移除目录：' + p);
+  loadStatus();
+}
+
+async function loadCheckpoints() {
+  const d = await (await fetch('/api/checkpoints')).json();
+  const cps = d.checkpoints || [];
+  document.getElementById('navCpCnt').textContent = cps.length;
+  const tb = document.getElementById('cpBody');
+  if (!cps.length) {
+    tb.innerHTML = '<tr><td colspan="5" style="text-align:center;color:var(--ink-3);padding:32px">还没有文件修改记录哦</td></tr>';
+    return;
+  }
+  tb.innerHTML = cps.map(c => `<tr>
+    <td class="mono" style="color:var(--ink-2)">${esc((c.timestamp||'').replace('T',' ').slice(0,19))}</td>
+    <td class="mono">${esc(c.id)}</td>
+    <td><span class="chip accent">${esc(c.action)}</span></td>
+    <td class="mono" style="max-width:340px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap" title="${esc(c.path)}">${esc(c.path)}</td>
+    <td style="text-align:right"><button class="btn sm" onclick="restoreCp('${esc(c.id)}')">回滚</button></td>
+  </tr>`).join('');
+}
+
+async function restoreCp(id) {
+  const r = await fetch('/api/restore', { method:'POST', headers:{'Content-Type':'application/json'}, body:JSON.stringify({id}) });
+  if (!r.ok) { toast('回滚失败：' + await r.text(), true); return; }
+  toast('已成功回滚至检查点 ' + id);
+  loadCheckpoints(); loadLogs();
+}
+
+async function togglePolicy(which) {
+  const body = which === 'ro' ? { readOnlyMode: !state.readOnlyMode } : { disableShell: !state.disableShell };
+  const r = await fetch('/api/policy', { method:'POST', headers:{'Content-Type':'application/json'}, body:JSON.stringify(body) });
+  if (!r.ok) { toast('更新策略失败', true); return; }
+  toast('安全策略已生效');
+  loadStatus(); loadLogs();
+}
+
+function setLevel(lvl, btn) {
+  logLevel = lvl;
+  document.querySelectorAll('#lvlSeg button').forEach(b => b.classList.remove('active'));
+  btn.classList.add('active');
+  loadLogs();
+}
+
+function togglePause() {
+  paused = !paused;
+  const span = document.querySelector('#btnPause span');
+  if (span) span.textContent = paused ? '恢复滚动' : '暂停滚动';
+  toast(paused ? '已暂停自动滚动' : '已恢复自动滚动');
+}
+
+async function copyEndpoint() {
+  try {
+    const r = await fetch('/api/endpoint');
+    const d = await r.json();
+    if (!d.endpoint) { toast('尚未配置公网端点', true); return; }
+    await navigator.clipboard.writeText(d.endpoint);
+    toast('已复制完整 MCP 接入地址（可直接粘贴到 Gemini，注意保密）');
+  } catch {
+    toast('复制失败，请查看 permanent-public-url.txt', true);
+  }
+}
+
+let rotateArmed = false;
+let rotateTimer = null;
+async function rotateSecret() {
+  const btn = document.getElementById('btnRotate');
+  if (!rotateArmed) {
+    rotateArmed = true;
+    btn.textContent = '再点一次确认换锁';
+    toast('防止误触：5 秒内再点一次才会真正换锁（换锁后需去 Gemini 更新链接）', true);
+    clearTimeout(rotateTimer);
+    rotateTimer = setTimeout(() => {
+      rotateArmed = false;
+      btn.textContent = '一键换锁';
+    }, 5000);
+    return;
+  }
+  rotateArmed = false;
+  clearTimeout(rotateTimer);
+  btn.textContent = '一键换锁';
+  const r = await fetch('/api/rotate-secret', { method: 'POST' });
+  if (!r.ok) { toast('换锁失败：' + await r.text(), true); return; }
+  const d = await r.json();
+  document.getElementById('rotatedUrl').textContent = d.endpoint || '';
+  document.getElementById('rotatedBox').style.display = 'block';
+  navigator.clipboard?.writeText(d.endpoint || '');
+  toast('换锁成功！新链接已自动复制到剪贴板');
+  loadStatus(); loadLogs();
+}
+
+async function refreshAll(show) {
+  await Promise.all([loadStatus(), loadLogs(), loadCheckpoints()]);
+  if (activeView === 'tools') await loadTools();
+  if (show) toast('状态与日志已同步');
+}
+
+refreshAll(false);
+setInterval(() => { loadStatus(); if (!paused) loadLogs(); }, 3000);
+</script>
+</body>
+</html>

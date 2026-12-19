@@ -1,0 +1,196 @@
+package mcp_test
+
+import (
+	"bytes"
+	"encoding/json"
+	"net/http"
+	"net/http/httptest"
+	"os"
+	"path/filepath"
+	"strings"
+	"testing"
+
+	"gemini-mcp-hub/internal/config"
+	"gemini-mcp-hub/internal/logger"
+	"gemini-mcp-hub/internal/mcp"
+	"gemini-mcp-hub/internal/security"
+	"gemini-mcp-hub/internal/tools"
+)
+
+func TestMCPCoreWorkflowAndSecurity(t *testing.T) {
+	tmp := t.TempDir()
+	cfgPath := filepath.Join(tmp, "config.json")
+	cfgMgr, err := config.Load(cfgPath)
+	if err != nil {
+		t.Fatalf("config.Load: %v", err)
+	}
+	if err := cfgMgr.Update(func(c *config.Config) {
+		c.AllowedRoots = []string{tmp}
+		c.DefaultWorkspaceDir = tmp
+		c.LogDir = filepath.Join(tmp, "logs")
+	}); err != nil {
+		t.Fatalf("cfgMgr.Update: %v", err)
+	}
+
+	log, err := logger.New(filepath.Join(tmp, "logs"), "debug", 2, 2, false)
+	if err != nil {
+		t.Fatalf("logger.New: %v", err)
+	}
+	defer log.Close()
+
+	guard := security.NewGuard(cfgMgr)
+	srv := mcp.NewServer(cfgMgr, log, guard)
+	bundle := tools.NewBundle(cfgMgr, log, guard)
+	bundle.RegisterAll(srv)
+	defer bundle.Shutdown()
+
+	if srv.ToolCount() != 29 {
+		t.Fatalf("expected 29 tools, got %d", srv.ToolCount())
+	}
+
+	ts := httptest.NewServer(srv.Handler())
+	defer ts.Close()
+	endpoint := ts.URL + cfgMgr.Get().SecretPath
+
+	callRPC := func(method string, params any) map[string]any {
+		t.Helper()
+		payload := map[string]any{"jsonrpc": "2.0", "id": 1, "method": method, "params": params}
+		b, _ := json.Marshal(payload)
+		resp, err := http.Post(endpoint, "application/json", bytes.NewReader(b))
+		if err != nil {
+			t.Fatalf("POST %s: %v", method, err)
+		}
+		defer resp.Body.Close()
+		if resp.StatusCode != 200 {
+			t.Fatalf("POST %s status=%d", method, resp.StatusCode)
+		}
+		var out map[string]any
+		if err := json.NewDecoder(resp.Body).Decode(&out); err != nil {
+			t.Fatalf("decode %s: %v", method, err)
+		}
+		return out
+	}
+
+	// 1. initialize
+	initRes := callRPC("initialize", map[string]any{})
+	if initRes["result"] == nil {
+		t.Fatalf("initialize failed: %+v", initRes)
+	}
+
+	// 2. tools/list
+	listRes := callRPC("tools/list", map[string]any{})
+	toolsArr := listRes["result"].(map[string]any)["tools"].([]any)
+	if len(toolsArr) != 29 {
+		t.Fatalf("tools/list returned %d tools", len(toolsArr))
+	}
+
+	// Verify .ps1 auto UTF-8 BOM
+	psFile := filepath.Join(tmp, "cn_test.ps1")
+	_ = callRPC("tools/call", map[string]any{
+		"name":      "write_file",
+		"arguments": map[string]any{"path": psFile, "content": "Write-Output '你好中文'"},
+	})
+	psRaw, _ := os.ReadFile(psFile)
+	if len(psRaw) < 3 || psRaw[0] != 0xEF || psRaw[1] != 0xBB || psRaw[2] != 0xBF {
+		t.Fatalf("expected UTF-8 BOM on .ps1 file, got %x", psRaw[:min(3, len(psRaw))])
+	}
+
+	// 2a. run_pipeline + project_bootstrap + local_memory
+	pipeRes := callRPC("tools/call", map[string]any{
+		"name": "run_pipeline",
+		"arguments": map[string]any{
+			"steps": []map[string]any{
+				{"tool": "local_memory", "arguments": map[string]any{"action": "append", "topic": "global", "content": "Always run go test"}},
+				{"tool": "project_bootstrap", "arguments": map[string]any{"path": tmp}},
+			},
+		},
+	})
+	pipeTxt := pipeRes["result"].(map[string]any)["content"].([]any)[0].(map[string]any)["text"].(string)
+	if !strings.Contains(pipeTxt, "Always run go test") {
+		t.Fatalf("run_pipeline + memory + bootstrap failed: %s", pipeTxt)
+	}
+
+	// 2b. batch_read + code_outline
+	goSample := filepath.Join(tmp, "sample.go")
+	_ = os.WriteFile(goSample, []byte("package demo\n\ntype Engine struct{}\n\nfunc RunEngine() {}\n"), 0o644)
+	olRes := callRPC("tools/call", map[string]any{
+		"name":      "code_outline",
+		"arguments": map[string]any{"path": goSample},
+	})
+	olText := olRes["result"].(map[string]any)["content"].([]any)[0].(map[string]any)["text"].(string)
+	if !strings.Contains(olText, "RunEngine") || !strings.Contains(olText, "Engine") {
+		t.Fatalf("code_outline missed symbols: %s", olText)
+	}
+	brRes := callRPC("tools/call", map[string]any{
+		"name": "batch_read",
+		"arguments": map[string]any{
+			"files": []map[string]any{{"path": goSample}},
+		},
+	})
+	brText := brRes["result"].(map[string]any)["content"].([]any)[0].(map[string]any)["text"].(string)
+	if !strings.Contains(brText, "RunEngine") {
+		t.Fatalf("batch_read failed: %s", brText)
+	}
+
+	// 3. write_file -> edit_file -> grep_search -> checkpoint restore
+	sampleFile := filepath.Join(tmp, "hello.txt")
+	wRes := callRPC("tools/call", map[string]any{
+		"name":      "write_file",
+		"arguments": map[string]any{"path": sampleFile, "content": "alpha\nbeta\ngamma\n"},
+	})
+	if wRes["result"].(map[string]any)["isError"] == true {
+		t.Fatalf("write_file error: %+v", wRes)
+	}
+
+	eRes := callRPC("tools/call", map[string]any{
+		"name":      "edit_file",
+		"arguments": map[string]any{"path": sampleFile, "target": "beta", "replacement": "BETA_UPDATED"},
+	})
+	editText := eRes["result"].(map[string]any)["content"].([]any)[0].(map[string]any)["text"].(string)
+	var editParsed map[string]any
+	_ = json.Unmarshal([]byte(editText), &editParsed)
+	cpID, _ := editParsed["checkpoint_id"].(string)
+	if cpID == "" {
+		t.Fatalf("expected checkpoint_id from edit_file, got %s", editText)
+	}
+
+	gRes := callRPC("tools/call", map[string]any{
+		"name":      "grep_search",
+		"arguments": map[string]any{"query": "BETA_UPDATED", "path": tmp},
+	})
+	gText := gRes["result"].(map[string]any)["content"].([]any)[0].(map[string]any)["text"].(string)
+	if !strings.Contains(gText, "BETA_UPDATED") {
+		t.Fatalf("grep_search missed updated text: %s", gText)
+	}
+
+	// Restore checkpoint
+	rRes := callRPC("tools/call", map[string]any{
+		"name":      "fs_manage",
+		"arguments": map[string]any{"action": "restore_checkpoint", "checkpoint_id": cpID},
+	})
+	if rRes["result"].(map[string]any)["isError"] == true {
+		t.Fatalf("restore_checkpoint failed: %+v", rRes)
+	}
+	restoredBytes, _ := os.ReadFile(sampleFile)
+	if !strings.Contains(string(restoredBytes), "beta") || strings.Contains(string(restoredBytes), "BETA_UPDATED") {
+		t.Fatalf("checkpoint did not restore original content: %q", string(restoredBytes))
+	}
+
+	// 4. Security: block reading config.json itself
+	secRes := callRPC("tools/call", map[string]any{
+		"name":      "read_file",
+		"arguments": map[string]any{"path": cfgPath},
+	})
+	if secRes["result"].(map[string]any)["isError"] != true {
+		t.Fatalf("expected security block when reading config.json: %+v", secRes)
+	}
+
+	// 5. Verify log files were created and populated
+	textLog, jsonlLog := log.LogFiles()
+	if st, err := os.Stat(textLog); err != nil || st.Size() == 0 {
+		t.Fatalf("text log missing or empty: %v", err)
+	}
+	if st, err := os.Stat(jsonlLog); err != nil || st.Size() == 0 {
+		t.Fatalf("jsonl log missing or empty: %v", err)
+	}
+}

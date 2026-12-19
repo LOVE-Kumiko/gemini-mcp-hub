@@ -1,0 +1,66 @@
+<div align="center">
+
+<img src="./internal/admin/gemini-chan.png" width="112" height="112" alt="Gemini MCP Hub" style="border-radius: 50%;" />
+
+# Gemini MCP Hub
+
+**Zero-Dependency Go Single-Binary MCP Server — Give Gemini Web, Desktop & Mobile Full Local Dev & Computer Use Capabilities on Windows**
+
+*~8.7 MB single `.exe` · < 2 MB idle RAM · Free permanent Cloudflare Workers WebSocket tunnel · 29 native tools · Windows System Tray + Local Mission Control UI*
+
+[简体中文](./README.md) · [Recommended Gemini Skill Prompt](./docs/SKILL-PROMPT.md) · [Cloudflare Worker Relay](./cf-worker/worker.js)
+
+</div>
+
+---
+
+## Highlights
+
+- **Ultra-Lightweight Native Go Single Binary (~8.7 MB)**: No Node.js, no Python runtime, no Docker, no `cloudflared` binary required. Runs as **1 process** using **< 2 MB idle RAM** (~5–6 MB active).
+- **Free Permanent HTTPS URL (Zero Custom Domain Needed)**: Ships with a tiny Cloudflare Workers + SQLite Durable Object WebSocket relay (`cf-worker/`) that runs on the Cloudflare Free Plan and gives you a **permanent `*.workers.dev` URL** that never changes across reboots, with 15s keepalive ping for instant wake-from-sleep reconnect.
+- **29 Native High-Impact Tools**:
+  - **Files & Multi-Core Search (9)**: `list_dir`, `read_file`, `batch_read` (up to 10 files/call), `code_outline` (pure-Go symbol extractor), `write_file` (auto UTF-8 BOM for `.ps1`), `edit_file`, `find_files`, parallel `grep_search`, and `fs_manage` with automatic rollback checkpoints.
+  - **Agentic Boosters (4)**: `project_bootstrap` (1-shot project tree + Git + manifests + memory), `run_pipeline` (up to 10 local steps in 1 round-trip), `edit_and_verify` (auto-rollback on test failure), and `local_memory` (persistent cross-chat `MEMORY.md`).
+  - **Auto-Backgrounding Execution (6)**: `run_shell` & `run_script` finish synchronously if under 25s and **automatically background after 25s** returning a `job_id` so long builds never hit cloud 60s HTTP timeouts (`job_status` waits/tracks cleanly). Also includes persistent UTF-8 `terminal_session`, `system_inspect`, and `manage_process`.
+  - **Desktop & Browser Computer Use (6)**: Native Win32 `desktop_list_windows` (~1 ms), `desktop_screenshot` with **true-screen-pixel coordinate ruler grid**, offline WinRT `desktop_ocr_find`, `desktop_input` (click/drag/hotkey/Unicode typing + up to 20-step GUI macros with `screenshot_after`), `desktop_clipboard`, and pure-Go CDP `browser_control` with **Set-of-Mark `[1][2][3]` element annotation** + `click_id` / `type_id` + page text preview.
+  - **Git & Diagnostics (4)**: `git_inspect`, `git_action`, optional local CLI dispatcher, and `hub_logs`.
+- **Windows System Tray + Loopback Mission Control (`http://127.0.0.1:28791`)**: Live tunnel status, per-tool latency leaderboard, dual-format rotating logs (`5 MB × 5`), live directory whitelist editor, 1-click checkpoint rollback, instant Read-Only / Disable-Shell kill switches, and 2-click secret URL rotation.
+
+---
+
+## Quick Start
+
+### 1. Deploy Your Free Permanent Cloudflare Relay
+```powershell
+cd cf-worker
+npx wrangler login
+npx wrangler deploy
+npx wrangler secret put RELAY_ADMIN_TOKEN
+```
+
+### 2. Download or Build the Binary
+Download `gemini-mcp-hub-windows-amd64.exe` from [GitHub Releases](../../releases), or build from source (Go 1.24+):
+```powershell
+go build -trimpath -ldflags="-s -w" -o gemini-mcp-hub.exe ./cmd/mcp-hub
+```
+
+### 3. Configure & Install Startup Task
+1. Copy `config.example.json` to `config.json` and fill in `relayBaseUrl`, `relayAdminToken`, a strong random `secretPath`, and your `allowedRoots`.
+2. Register the interactive Windows startup task:
+   ```powershell
+   powershell -NoProfile -ExecutionPolicy Bypass -File .\scripts\install-autostart.ps1
+   ```
+3. Verify connectivity:
+   ```powershell
+   .\gemini-mcp-hub.exe doctor
+   ```
+
+### 4. Connect in Gemini
+1. Open **Gemini Web/Desktop → Settings → Connected Apps (Connectors) → `+ Custom`**.
+2. Click the system tray icon (or visit `http://127.0.0.1:28791`), click **Copy Endpoint**, and paste it into Gemini (leave OAuth Client ID & Secret blank).
+3. Open `Gemini MCP Hub` in Connected Apps and set all tools to **Allow**.
+4. Optionally create an ASCII-named Gemini Skill (e.g. `local-dev-agent`) using [docs/SKILL-PROMPT.md](./docs/SKILL-PROMPT.md).
+
+## License
+
+[MIT](./LICENSE)

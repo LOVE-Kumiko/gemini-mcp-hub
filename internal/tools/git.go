@@ -1,0 +1,158 @@
+package tools
+
+import (
+	"bytes"
+	"context"
+	"fmt"
+	"os/exec"
+	"strings"
+	"time"
+
+	"gemini-mcp-hub/internal/mcp"
+)
+
+func (b *Bundle) registerGitTools(s *mcp.Server) {
+	s.Register(&mcp.ToolDef{
+		Name:        "git_inspect",
+		Description: "Read-only Git inspection: status, diff, diff_stat, log, branch, show.",
+		InputSchema: schemaObj(map[string]any{
+			"action": schemaStr("One of: status, diff, diff_stat, log, branch, show"),
+			"cwd":    schemaStr("Repository directory (defaults to workspace)"),
+			"ref":    schemaStr("Optional ref/commit/file for diff/show/log"),
+			"limit":  schemaInt("Log entries limit (default 15)"),
+		}, []string{"action"}),
+		Annotations: readOnlyAnnot("Inspect Git repository"),
+		Handler:     b.handleGitInspect,
+	})
+
+	s.Register(&mcp.ToolDef{
+		Name:        "git_action",
+		Description: "Safe non-interactive Git write operations: add, commit, checkout, branch, stash, pull, push.",
+		InputSchema: schemaObj(map[string]any{
+			"action":  schemaStr("One of: add, commit, checkout, branch, stash, pull, push"),
+			"cwd":     schemaStr("Repository directory (defaults to workspace)"),
+			"message": schemaStr("Commit message (for commit)"),
+			"target":  schemaStr("File/path/branch/remote target"),
+		}, []string{"action"}),
+		Annotations: writeAnnot("Run Git action"),
+		Handler:     b.handleGitAction,
+	})
+}
+
+func (b *Bundle) runGit(ctx context.Context, cwd string, gitArgs ...string) (string, error) {
+	tctx, cancel := context.WithTimeout(ctx, 30*time.Second)
+	defer cancel()
+	cmd := exec.CommandContext(tctx, "git", gitArgs...)
+	cmd.Dir = cwd
+	cmd.Env = append(cmd.Environ(), "GIT_TERMINAL_PROMPT=0", "LC_ALL=C.UTF-8")
+	hideWindow(cmd)
+	var out bytes.Buffer
+	cmd.Stdout = &out
+	cmd.Stderr = &out
+	err := cmd.Run()
+	if err != nil {
+		return out.String(), fmt.Errorf("git %s failed: %w\n%s", strings.Join(gitArgs, " "), err, out.String())
+	}
+	return out.String(), nil
+}
+
+func (b *Bundle) handleGitInspect(ctx context.Context, args map[string]any) (*mcp.ToolResult, error) {
+	cwd, err := b.guard.ResolvePath(strArg(args, "cwd", b.cfgMgr.Get().DefaultWorkspaceDir), false)
+	if err != nil {
+		return nil, err
+	}
+	action := strings.ToLower(strArg(args, "action", "status"))
+	ref := strings.TrimSpace(strArg(args, "ref", ""))
+	limit := intArg(args, "limit", 15)
+
+	var gitArgs []string
+	switch action {
+	case "status":
+		gitArgs = []string{"status", "--short", "--branch"}
+	case "diff":
+		gitArgs = []string{"diff"}
+		if ref != "" {
+			gitArgs = append(gitArgs, ref)
+		}
+	case "diff_stat":
+		gitArgs = []string{"diff", "--stat"}
+		if ref != "" {
+			gitArgs = append(gitArgs, ref)
+		}
+	case "log":
+		gitArgs = []string{"log", fmt.Sprintf("-n%d", limit), "--oneline", "--decorate"}
+		if ref != "" {
+			gitArgs = append(gitArgs, ref)
+		}
+	case "branch":
+		gitArgs = []string{"branch", "-a", "-vv"}
+	case "show":
+		if ref == "" {
+			ref = "HEAD"
+		}
+		gitArgs = []string{"show", "--stat", ref}
+	default:
+		return nil, fmt.Errorf("unsupported git_inspect action: %s", action)
+	}
+
+	out, err := b.runGit(ctx, cwd, gitArgs...)
+	if err != nil {
+		return nil, err
+	}
+	return mcp.TextResult(out), nil
+}
+
+func (b *Bundle) handleGitAction(ctx context.Context, args map[string]any) (*mcp.ToolResult, error) {
+	cwd, err := b.guard.ResolvePath(strArg(args, "cwd", b.cfgMgr.Get().DefaultWorkspaceDir), true)
+	if err != nil {
+		return nil, err
+	}
+	action := strings.ToLower(strArg(args, "action", ""))
+	target := strings.TrimSpace(strArg(args, "target", ""))
+	message := strings.TrimSpace(strArg(args, "message", ""))
+
+	var gitArgs []string
+	switch action {
+	case "add":
+		if target == "" {
+			target = "."
+		}
+		gitArgs = []string{"add", "--", target}
+	case "commit":
+		if message == "" {
+			return nil, fmt.Errorf("commit message is required")
+		}
+		gitArgs = []string{"commit", "-m", message}
+	case "checkout":
+		if target == "" {
+			return nil, fmt.Errorf("target branch is required")
+		}
+		gitArgs = []string{"checkout", target}
+	case "branch":
+		if target == "" {
+			return nil, fmt.Errorf("branch name is required")
+		}
+		gitArgs = []string{"branch", target}
+	case "stash":
+		if target == "pop" {
+			gitArgs = []string{"stash", "pop"}
+		} else {
+			gitArgs = []string{"stash", "push"}
+		}
+	case "pull":
+		gitArgs = []string{"pull", "--ff-only"}
+	case "push":
+		gitArgs = []string{"push"}
+		if target != "" {
+			gitArgs = append(gitArgs, "origin", target)
+		}
+	default:
+		return nil, fmt.Errorf("unsupported git_action: %s", action)
+	}
+
+	out, err := b.runGit(ctx, cwd, gitArgs...)
+	if err != nil {
+		return nil, err
+	}
+	return mcp.TextResult(out), nil
+}
