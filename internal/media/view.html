@@ -149,7 +149,8 @@ async function init() {
   } else if (d.localUrl) {
     acts.insertAdjacentHTML('afterbegin', `<a class="btn" href="${esc(d.localUrl)}">本机极速播放 (127.0.0.1)</a>`);
   }
-  acts.insertAdjacentHTML('beforeend', `<a class="btn primary" href="${esc(d.rawUrl)}?download=1" download="${esc(d.fileName)}">下载原文件</a>`);
+  const dlSep = d.rawUrl.includes('?') ? '&' : '?';
+  acts.insertAdjacentHTML('beforeend', `<a class="btn primary" href="${esc(d.rawUrl)}${dlSep}download=1" download="${esc(d.fileName)}">下载原文件</a>`);
 
   const stage = document.getElementById('stage');
   if (d.kind === 'image') {

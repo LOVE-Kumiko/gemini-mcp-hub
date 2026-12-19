@@ -329,7 +329,7 @@ func (s *Store) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 
 		w.Header().Set("Content-Type", it.MIME)
 		w.Header().Set("X-Content-Type-Options", "nosniff")
-		w.Header().Set("Cache-Control", "private, max-age=3600")
+		w.Header().Set("Cache-Control", "private, no-cache, must-revalidate")
 		w.Header().Set("Accept-Ranges", "bytes")
 		if r.URL.Query().Get("download") == "1" {
 			w.Header().Set("Content-Disposition", fmt.Sprintf(`attachment; filename="%s"`, sanitizeHeaderName(it.FileName)))
@@ -355,7 +355,7 @@ func (s *Store) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 			"height":     it.Height,
 			"duration":   it.Duration,
 			"createdAt":  it.CreatedAt,
-			"rawUrl":     fmt.Sprintf("/v/%s/raw/%s", it.Token, url.PathEscape(it.FileName)),
+			"rawUrl":     fmt.Sprintf("/v/%s/raw/%s?v=%d", it.Token, url.PathEscape(it.FileName), fi.ModTime().Unix()),
 			"localUrl":   fmt.Sprintf("http://127.0.0.1:%d/v/%s", cfg.AdminPort, it.Token),
 			"isLoopback": isLoopback,
 		}

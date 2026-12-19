@@ -236,7 +236,7 @@ func (b *Bundle) handleReadFile(ctx context.Context, args map[string]any) (*mcp.
 		return nil, fmt.Errorf("%q is a directory; use list_dir instead", p)
 	}
 	if media.IsInspectableMedia(p) {
-		return b.inspectAndPublishMedia(ctx, p, "", 1400, 6, nil, false)
+		return b.inspectAndPublishMedia(ctx, p, "", 1400, 6, nil, false, true, 40)
 	}
 	if st.Size() > 20<<20 {
 		return nil, fmt.Errorf("file too large (%d bytes); specify start_line/end_line or inspect via grep_search", st.Size())
@@ -557,10 +557,7 @@ func (b *Bundle) handleGrepSearch(ctx context.Context, args map[string]any) (*mc
 						matched = strings.Contains(line, needle)
 					}
 					if matched {
-						trimmed := strings.TrimSpace(line)
-						if len(trimmed) > 260 {
-							trimmed = trimmed[:260] + "..."
-						}
+						trimmed := truncateHeadRunes(strings.TrimSpace(line), 260, "...")
 						localHits = append(localHits, hit{File: fp, Line: ln, Text: trimmed})
 						if len(localHits) >= 20 {
 							break
@@ -820,10 +817,7 @@ func (b *Bundle) handleCodeOutline(_ context.Context, args map[string]any) (*mcp
 		line := sc.Text()
 		for _, re := range outlinePatterns {
 			if re.MatchString(line) {
-				t := strings.TrimSpace(line)
-				if len(t) > 140 {
-					t = t[:140] + "..."
-				}
+				t := truncateHeadRunes(strings.TrimSpace(line), 140, "...")
 				out = append(out, sym{Line: ln, Text: t})
 				break
 			}

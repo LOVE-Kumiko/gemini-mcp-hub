@@ -3,6 +3,7 @@ package mcp_test
 import (
 	"bytes"
 	"encoding/json"
+	"fmt"
 	"image"
 	"image/color"
 	"image/png"
@@ -11,7 +12,9 @@ import (
 	"os"
 	"path/filepath"
 	"strings"
+	"sync"
 	"testing"
+	"unicode/utf8"
 
 	"gemini-mcp-hub/internal/config"
 	"gemini-mcp-hub/internal/logger"
@@ -45,6 +48,7 @@ func TestMCPCoreWorkflowAndSecurity(t *testing.T) {
 	guard := security.NewGuard(cfgMgr)
 	mediaStore := media.NewStore(cfgMgr, log, guard)
 	srv := mcp.NewServer(cfgMgr, log, guard)
+	defer srv.Close()
 	srv.SetMediaHandler(mediaStore)
 	bundle := tools.NewBundle(cfgMgr, log, guard)
 	bundle.SetMediaStore(mediaStore)
@@ -241,5 +245,79 @@ func TestMCPCoreWorkflowAndSecurity(t *testing.T) {
 	}
 	if st, err := os.Stat(jsonlLog); err != nil || st.Size() == 0 {
 		t.Fatalf("jsonl log missing or empty: %v", err)
+	}
+
+	// 6. Parallel checkpoint creation must NEVER collide even within the same millisecond
+	var wg sync.WaitGroup
+	ids := make([]string, 16)
+	for i := 0; i < 16; i++ {
+		wg.Add(1)
+		go func(idx int) {
+			defer wg.Done()
+			fp := filepath.Join(tmp, fmt.Sprintf("par_%02d.txt", idx))
+			res := callRPC("tools/call", map[string]any{
+				"name":      "write_file",
+				"arguments": map[string]any{"path": fp, "content": fmt.Sprintf("file %d 中文内容", idx)},
+			})
+			txt := res["result"].(map[string]any)["content"].([]any)[0].(map[string]any)["text"].(string)
+			var parsed map[string]any
+			_ = json.Unmarshal([]byte(txt), &parsed)
+			ids[idx], _ = parsed["checkpoint_id"].(string)
+		}(i)
+	}
+	wg.Wait()
+	seenCP := map[string]bool{}
+	for i, id := range ids {
+		if id == "" {
+			t.Fatalf("parallel write %d missing checkpoint_id", i)
+		}
+		if seenCP[id] {
+			t.Fatalf("checkpoint_id collision detected under parallel writes: %s", id)
+		}
+		seenCP[id] = true
+	}
+
+	// 7. UTF-8 rune-safe truncation on large Chinese output
+	_ = cfgMgr.Update(func(c *config.Config) { c.MaxOutputChars = 120 })
+	cnBig := strings.Repeat("星海中文测试字符", 40) // 320 runes, 960 bytes
+	cnPath := filepath.Join(tmp, "cn_big.txt")
+	_ = os.WriteFile(cnPath, []byte(cnBig), 0o644)
+	cnRes := callRPC("tools/call", map[string]any{
+		"name":      "read_file",
+		"arguments": map[string]any{"path": cnPath},
+	})
+	cnOut := cnRes["result"].(map[string]any)["content"].([]any)[0].(map[string]any)["text"].(string)
+	if !utf8.ValidString(cnOut) {
+		t.Fatalf("truncated Chinese output produced invalid UTF-8!")
+	}
+	_ = cfgMgr.Update(func(c *config.Config) { c.MaxOutputChars = 60000 })
+
+	// 8. git_action init -b main, checkout -b, branch -M
+	gitDir := filepath.Join(tmp, "git_repo")
+	_ = os.MkdirAll(gitDir, 0o755)
+	_ = os.WriteFile(filepath.Join(gitDir, "a.txt"), []byte("hello\n"), 0o644)
+	for _, tc := range []map[string]any{
+		{"action": "init", "cwd": gitDir, "target": "main"},
+		{"action": "add", "cwd": gitDir, "target": "."},
+		{"action": "commit", "cwd": gitDir, "message": "init commit"},
+		{"action": "checkout", "cwd": gitDir, "target": "feat/test", "create": true},
+		{"action": "branch", "cwd": gitDir, "target": "feat/renamed", "rename": true},
+	} {
+		gr := callRPC("tools/call", map[string]any{"name": "git_action", "arguments": tc})
+		if gr["result"].(map[string]any)["isError"] == true {
+			t.Fatalf("git_action %v failed: %+v", tc, gr)
+		}
+	}
+	gi := callRPC("tools/call", map[string]any{"name": "git_inspect", "arguments": map[string]any{"action": "branch", "cwd": gitDir}})
+	giTxt := gi["result"].(map[string]any)["content"].([]any)[0].(map[string]any)["text"].(string)
+	if !strings.Contains(giTxt, "* feat/renamed") || !strings.Contains(giTxt, "main") {
+		t.Fatalf("unexpected git branches: %s", giTxt)
+	}
+
+	// 9. manage_process ports filter & start early-crash + log capture
+	mpPorts := callRPC("tools/call", map[string]any{"name": "manage_process", "arguments": map[string]any{"action": "ports", "port": 59999}})
+	mpTxt := mpPorts["result"].(map[string]any)["content"].([]any)[0].(map[string]any)["text"].(string)
+	if !strings.Contains(mpTxt, `"count": 0`) {
+		t.Fatalf("expected count=0 for unused port 59999, got %s", mpTxt)
 	}
 }

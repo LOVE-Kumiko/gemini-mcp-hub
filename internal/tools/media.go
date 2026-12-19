@@ -24,7 +24,9 @@ func (b *Bundle) registerMediaTools(s *mcp.Server) {
 				"description": "For videos: optional exact timestamps in seconds to inspect closely (e.g. [2, 15, 36, 43])",
 				"items":       map[string]any{"type": "number"},
 			},
-			"open_now": schemaBool("If true, also immediately open the preview page in the user's local desktop browser (default false)"),
+			"open_now":      schemaBool("If true, also immediately open the preview page in the user's local desktop browser (default false)"),
+			"include_audit": schemaBool("Run local pixel + offline WinRT OCR visual_audit (default true; set false for instant link-only publish)"),
+			"max_ocr_lines": schemaInt("Max OCR text lines returned per frame in visual_audit (default 40, max 120)"),
 		}, []string{"path"}),
 		Annotations: readOnlyAnnot("Inspect & preview local image/video/media"),
 		Handler:     b.handlePreviewMedia,
@@ -41,6 +43,8 @@ func (b *Bundle) handlePreviewMedia(ctx context.Context, args map[string]any) (*
 	maxWidth := intArg(args, "max_width", 1400)
 	frames := intArg(args, "frames", 6)
 	openNow := boolArg(args, "open_now", false)
+	includeAudit := boolArg(args, "include_audit", true)
+	maxOCRLines := intArg(args, "max_ocr_lines", 40)
 
 	var timestamps []float64
 	if rawTS, ok := args["timestamps"].([]any); ok {
@@ -54,7 +58,7 @@ func (b *Bundle) handlePreviewMedia(ctx context.Context, args map[string]any) (*
 		}
 	}
 
-	return b.inspectAndPublishMedia(ctx, resolved, title, maxWidth, frames, timestamps, openNow)
+	return b.inspectAndPublishMedia(ctx, resolved, title, maxWidth, frames, timestamps, openNow, includeAudit, maxOCRLines)
 }
 
 func (b *Bundle) inspectAndPublishMedia(
@@ -65,6 +69,8 @@ func (b *Bundle) inspectAndPublishMedia(
 	numFrames int,
 	timestamps []float64,
 	openNow bool,
+	includeAudit bool,
+	maxOCRLines int,
 ) (*mcp.ToolResult, error) {
 	kind, mimeType := media.DetectKindAndMIME(resolvedPath)
 
@@ -79,12 +85,12 @@ func (b *Bundle) inspectAndPublishMedia(
 
 	switch kind {
 	case "image":
-		insp, inspErr = media.InspectImage(ctx, resolvedPath, maxWidth)
+		insp, inspErr = media.InspectImageWithOptions(ctx, resolvedPath, maxWidth, includeAudit, maxOCRLines)
 		if insp != nil {
 			width, height = insp.OrigW, insp.OrigH
 		}
 	case "video":
-		insp, vmeta, inspErr = media.InspectVideo(ctx, resolvedPath, numFrames, timestamps)
+		insp, vmeta, inspErr = media.InspectVideoWithOptions(ctx, resolvedPath, numFrames, timestamps, includeAudit, maxOCRLines)
 		if vmeta != nil {
 			width, height = vmeta.Width, vmeta.Height
 			duration = vmeta.DurationStr

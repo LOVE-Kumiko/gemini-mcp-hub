@@ -36,10 +36,7 @@ type agentTask struct {
 func (t *agentTask) snapshot() map[string]any {
 	t.mu.Lock()
 	defer t.mu.Unlock()
-	out := t.buf.String()
-	if len(out) > 16000 {
-		out = out[len(out)-16000:]
-	}
+	out := truncateTailRunes(t.buf.String(), 16000, "")
 	return map[string]any{
 		"id":         t.ID,
 		"status":     t.Status,
@@ -184,7 +181,7 @@ func (b *Bundle) handleDispatchAntigravity(ctx context.Context, args map[string]
 		cmd.Dir = cwd
 		hideWindow(cmd)
 
-		id := fmt.Sprintf("agy-%s-%04d", time.Now().Format("150405"), time.Now().Nanosecond()%10000)
+		id := fmt.Sprintf("agy-%s-%04d", time.Now().Format("150405"), nextUniqueSeq()%10000)
 		task := &agentTask{
 			ID:        id,
 			Prompt:    prompt,

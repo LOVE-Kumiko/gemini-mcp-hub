@@ -27,12 +27,14 @@ func (b *Bundle) registerGitTools(s *mcp.Server) {
 
 	s.Register(&mcp.ToolDef{
 		Name:        "git_action",
-		Description: "Safe non-interactive Git write operations: init, add, commit, checkout, branch, stash, pull, push. Automatically handles missing local Git author identity on fresh repos if needed.",
+		Description: "Safe non-interactive Git write operations: init (supports target as initial branch e.g. 'main'), add, commit, checkout (supports create=true for -b), branch (supports rename=true for -M), stash, pull, push. Automatically handles missing local Git author identity on fresh repos if needed.",
 		InputSchema: schemaObj(map[string]any{
 			"action":       schemaStr("One of: init, add, commit, checkout, branch, stash, pull, push"),
 			"cwd":          schemaStr("Repository directory (defaults to workspace)"),
 			"message":      schemaStr("Commit message (for commit)"),
-			"target":       schemaStr("File/path/branch/remote target"),
+			"target":       schemaStr("File/path/branch/remote target (for init: optional initial branch name like 'main')"),
+			"create":       schemaBool("For checkout: create and switch to new branch (git checkout -b <target>)"),
+			"rename":       schemaBool("For branch: force-rename current branch (git branch -M <target>)"),
 			"author_name":  schemaStr("Optional git user.name override for commit"),
 			"author_email": schemaStr("Optional git user.email override for commit"),
 		}, []string{"action"}),
@@ -117,6 +119,9 @@ func (b *Bundle) handleGitAction(ctx context.Context, args map[string]any) (*mcp
 	switch action {
 	case "init":
 		gitArgs = []string{"init"}
+		if target != "" {
+			gitArgs = append(gitArgs, "-b", target)
+		}
 	case "add":
 		if target == "" {
 			target = "."
@@ -149,12 +154,20 @@ func (b *Bundle) handleGitAction(ctx context.Context, args map[string]any) (*mcp
 		if target == "" {
 			return nil, fmt.Errorf("target branch is required")
 		}
-		gitArgs = []string{"checkout", target}
+		if boolArg(args, "create", false) {
+			gitArgs = []string{"checkout", "-b", target}
+		} else {
+			gitArgs = []string{"checkout", target}
+		}
 	case "branch":
 		if target == "" {
 			return nil, fmt.Errorf("branch name is required")
 		}
-		gitArgs = []string{"branch", target}
+		if boolArg(args, "rename", false) {
+			gitArgs = []string{"branch", "-M", target}
+		} else {
+			gitArgs = []string{"branch", target}
+		}
 	case "stash":
 		if target == "pop" {
 			gitArgs = []string{"stash", "pop"}

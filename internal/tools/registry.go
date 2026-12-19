@@ -4,6 +4,7 @@ import (
 	"fmt"
 	"os/exec"
 	"sync"
+	"sync/atomic"
 	"syscall"
 
 	"gemini-mcp-hub/internal/config"
@@ -12,6 +13,28 @@ import (
 	"gemini-mcp-hub/internal/media"
 	"gemini-mcp-hub/internal/security"
 )
+
+var globalToolSeq atomic.Uint64
+
+func nextUniqueSeq() uint64 {
+	return globalToolSeq.Add(1)
+}
+
+func truncateHeadRunes(s string, maxRunes int, suffix string) string {
+	r := []rune(s)
+	if len(r) <= maxRunes {
+		return s
+	}
+	return string(r[:maxRunes]) + suffix
+}
+
+func truncateTailRunes(s string, maxRunes int, prefix string) string {
+	r := []rune(s)
+	if len(r) <= maxRunes {
+		return s
+	}
+	return prefix + string(r[len(r)-maxRunes:])
+}
 
 type Bundle struct {
 	cfgMgr *config.Manager

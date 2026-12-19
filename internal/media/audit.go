@@ -26,6 +26,7 @@ type FrameAudit struct {
 	AvgLuminance    int      `json:"avg_luminance"`     // 0..255
 	DarkPixelRatio  float64  `json:"dark_pixel_ratio"`  // 0..1
 	LightPixelRatio float64  `json:"light_pixel_ratio"` // 0..1
+	OCRTotalLines   int      `json:"ocr_total_lines,omitempty"`
 	OCRTextSample   []string `json:"ocr_text_lines,omitempty"`
 	Warnings        []string `json:"warnings,omitempty"`
 }
@@ -73,6 +74,10 @@ func AnalyzePixels(img image.Image) (avgLum int, darkRatio, lightRatio float64) 
 
 // RunImageAudit performs pixel forensics + offline WinRT OCR on a single local image.
 func RunImageAudit(ctx context.Context, imgPath string, img image.Image) *VisualAudit {
+	return RunImageAuditWithLimit(ctx, imgPath, img, 40)
+}
+
+func RunImageAuditWithLimit(ctx context.Context, imgPath string, img image.Image, maxOCRLines int) *VisualAudit {
 	avg, dark, light := AnalyzePixels(img)
 	b := img.Bounds()
 	fa := FrameAudit{
@@ -85,7 +90,7 @@ func RunImageAudit(ctx context.Context, imgPath string, img image.Image) *Visual
 	}
 	ocrMap, ocrOK := batchOCRFiles(ctx, []string{imgPath})
 	boxes := ocrMap[imgPath]
-	priv, lay := evaluateFrameBoxes(&fa, boxes)
+	priv, lay := evaluateFrameBoxes(&fa, boxes, maxOCRLines)
 	audit := &VisualAudit{
 		Mode:            "image",
 		OCREnabled:      ocrOK,
@@ -99,6 +104,10 @@ func RunImageAudit(ctx context.Context, imgPath string, img image.Image) *Visual
 
 // RunVideoFramesAudit performs pixel forensics + a single batched WinRT OCR pass across all extracted video frames.
 func RunVideoFramesAudit(ctx context.Context, framePaths []string, frameTimes []float64, frameImgs []image.Image) *VisualAudit {
+	return RunVideoFramesAuditWithLimit(ctx, framePaths, frameTimes, frameImgs, 40)
+}
+
+func RunVideoFramesAuditWithLimit(ctx context.Context, framePaths []string, frameTimes []float64, frameImgs []image.Image, maxOCRLines int) *VisualAudit {
 	ocrMap, ocrOK := batchOCRFiles(ctx, framePaths)
 	var allPriv, allLay []string
 	frames := make([]FrameAudit, 0, len(framePaths))
@@ -122,7 +131,7 @@ func RunVideoFramesAudit(ctx context.Context, framePaths []string, frameTimes []
 			darkSlides++
 			fa.Warnings = append(fa.Warnings, fmt.Sprintf("dark_ppt_slide(%.0f%% dark pixels)", dark*100))
 		}
-		pWarn, lWarn := evaluateFrameBoxes(&fa, ocrMap[fp])
+		pWarn, lWarn := evaluateFrameBoxes(&fa, ocrMap[fp], maxOCRLines)
 		for _, w := range pWarn {
 			allPriv = append(allPriv, fmt.Sprintf("[%s] %s", label, w))
 		}
@@ -147,19 +156,27 @@ func RunVideoFramesAudit(ctx context.Context, framePaths []string, frameTimes []
 	return audit
 }
 
-func evaluateFrameBoxes(fa *FrameAudit, boxes []OCRBox) (privWarnings, layoutWarnings []string) {
+func evaluateFrameBoxes(fa *FrameAudit, boxes []OCRBox, maxOCRLines int) (privWarnings, layoutWarnings []string) {
 	if len(boxes) == 0 {
 		return nil, nil
 	}
+	if maxOCRLines <= 0 {
+		maxOCRLines = 40
+	}
+	if maxOCRLines > 120 {
+		maxOCRLines = 120
+	}
 
 	userName := strings.ToLower(strings.TrimSpace(os.Getenv("USERNAME")))
-	lines := make([]string, 0, minInt(18, len(boxes)))
+	lines := make([]string, 0, minInt(maxOCRLines, len(boxes)))
+	totalLines := 0
 	for _, bx := range boxes {
 		txt := strings.TrimSpace(bx.Text)
 		if txt == "" {
 			continue
 		}
-		if len(lines) < 18 {
+		totalLines++
+		if len(lines) < maxOCRLines {
 			lines = append(lines, txt)
 		}
 		low := strings.ToLower(txt)
@@ -181,6 +198,7 @@ func evaluateFrameBoxes(fa *FrameAudit, boxes []OCRBox) (privWarnings, layoutWar
 			layoutWarnings = append(layoutWarnings, "bottom_edge_clipping_or_subtitle_overlap: "+truncateAudit(txt, 60))
 		}
 	}
+	fa.OCRTotalLines = totalLines
 	fa.OCRTextSample = lines
 
 	// 3. Double-exposure / ghosting / overlapping text check:

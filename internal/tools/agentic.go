@@ -106,10 +106,7 @@ func (b *Bundle) handleProjectBootstrap(ctx context.Context, args map[string]any
 	for _, fname := range []string{"go.mod", "package.json", "pyproject.toml", "Cargo.toml", "README.md"} {
 		fp := filepath.Join(dir, fname)
 		if data, err := os.ReadFile(fp); err == nil {
-			txt := string(data)
-			if len(txt) > 1500 {
-				txt = txt[:1500] + "\n...(truncated)"
-			}
+			txt := truncateHeadRunes(string(data), 1500, "\n...(truncated)")
 			manifests[fname] = txt
 		}
 	}
@@ -183,8 +180,8 @@ func (b *Bundle) handleRunPipeline(ctx context.Context, args map[string]any) (*m
 			}
 		}
 		combined := strings.Join(txtParts, "\n")
-		if len(combined) > 5000 {
-			combined = combined[:5000] + fmt.Sprintf("\n...(truncated %d chars)", len(combined)-5000)
+		if r := []rune(combined); len(r) > 5000 {
+			combined = string(r[:5000]) + fmt.Sprintf("\n...(truncated %d chars)", len(r)-5000)
 		}
 
 		stepOK := !res.IsError
@@ -308,11 +305,7 @@ func (b *Bundle) readMemoryFile(topic string) string {
 	if err != nil {
 		return ""
 	}
-	txt := string(data)
-	if len(txt) > 8000 {
-		txt = txt[len(txt)-8000:]
-	}
-	return txt
+	return truncateTailRunes(string(data), 8000, "")
 }
 
 func (b *Bundle) handleLocalMemory(_ context.Context, args map[string]any) (*mcp.ToolResult, error) {

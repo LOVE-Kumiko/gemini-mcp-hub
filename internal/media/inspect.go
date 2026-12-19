@@ -48,6 +48,10 @@ type VideoMeta struct {
 // InspectImage decodes a local image, resizes to maxWidth if larger, and encodes a compact
 // MCP-ready base64 payload so Gemini can visually inspect it.
 func InspectImage(ctx context.Context, path string, maxWidth int) (*ImageInspection, error) {
+	return InspectImageWithOptions(ctx, path, maxWidth, true, 40)
+}
+
+func InspectImageWithOptions(ctx context.Context, path string, maxWidth int, includeAudit bool, maxOCRLines int) (*ImageInspection, error) {
 	if maxWidth <= 0 {
 		maxWidth = 1400
 	}
@@ -115,7 +119,10 @@ func InspectImage(ctx context.Context, path string, maxWidth int) (*ImageInspect
 		}
 	}
 
-	audit := RunImageAudit(ctx, path, img)
+	var audit *VisualAudit
+	if includeAudit {
+		audit = RunImageAuditWithLimit(ctx, path, img, maxOCRLines)
+	}
 	return &ImageInspection{
 		Base64:   base64.StdEncoding.EncodeToString(buf.Bytes()),
 		MIME:     mimeType,
@@ -131,6 +138,10 @@ func InspectImage(ctx context.Context, path string, maxWidth int) (*ImageInspect
 // InspectVideo probes a local video using ffmpeg and builds a multi-frame timestamped
 // storyboard contact-sheet JPEG so Gemini can visually inspect the entire video in one call.
 func InspectVideo(ctx context.Context, path string, numFrames int, timestamps []float64) (*ImageInspection, *VideoMeta, error) {
+	return InspectVideoWithOptions(ctx, path, numFrames, timestamps, true, 40)
+}
+
+func InspectVideoWithOptions(ctx context.Context, path string, numFrames int, timestamps []float64, includeAudit bool, maxOCRLines int) (*ImageInspection, *VideoMeta, error) {
 	meta := &VideoMeta{}
 	ff := FindFFmpeg()
 	if ff == "" {
@@ -246,7 +257,10 @@ func InspectVideo(ctx context.Context, path string, numFrames int, timestamps []
 	}
 
 	// Run pixel + WinRT OCR visual audit across all extracted frames in one batch
-	audit := RunVideoFramesAudit(ctx, validPaths, validTimes, validImgs)
+	var audit *VisualAudit
+	if includeAudit {
+		audit = RunVideoFramesAuditWithLimit(ctx, validPaths, validTimes, validImgs, maxOCRLines)
+	}
 
 	// 4. Composite clean grid contact-sheet purely in Go with timestamp badges
 	cols := 3

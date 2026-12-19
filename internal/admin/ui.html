@@ -579,7 +579,7 @@
             </div>
             <div class="dialogue">
               <span class="dialogue-dot"></span>
-              <span id="heroSpeech">Cloudflare 星海隧道已连接，22 项本地技能随时听候差遣～</span>
+              <span id="heroSpeech">Cloudflare 星海隧道已连接，30 项本地技能随时听候差遣～</span>
             </div>
           </div>
         </div>
@@ -619,7 +619,11 @@
           <button class="btn primary" id="btnSaveRelay" onclick="saveRelay()">② 保存并立即连接</button>
         </div>
         <div id="relayHint" style="margin-top:8px;font-size:12.5px;color:var(--ink-2);display:none"></div>
-        <div style="margin-top:14px;padding-top:12px;border-top:1px dashed var(--border);display:grid;grid-template-columns:1fr auto;gap:10px;align-items:center">
+        <div style="margin-top:10px;padding:9px 12px;border-radius:10px;background:var(--accent-soft);font-size:12.5px;color:var(--ink-2);line-height:1.55">
+          <strong style="color:var(--accent)">③ 在 Gemini 网页版使用关键一步：</strong>
+          绑定接入点后，新建会话时务必先从 <b>「对话」</b> 切换到 <b>「任务」模式（Tasks）</b>，再 <code>@</code> 挂载你的本机连接器（普通对话模式不会加载自定义 MCP 工具）。
+        </div>
+        <div style="margin-top:12px;padding-top:12px;border-top:1px dashed var(--border);display:grid;grid-template-columns:1fr auto;gap:10px;align-items:center">
           <input class="input" id="visionKeyInput" type="password" placeholder="（可选）Google AI Studio API Key — 填入后视觉自检可附加多模态 AI 审美评价（留空清空）" />
           <button class="btn sm" onclick="saveVisionKey()">保存视觉 Key</button>
         </div>
@@ -677,7 +681,7 @@
               <svg class="ico" style="width:14px;height:14px;color:#ec4899" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2"><path d="M12 2l2.4 7.2L22 12l-7.6 2.8L12 22l-2.4-7.2L2 12l7.6-2.8L12 2z"/></svg>
               已挂载技能
             </div>
-            <div class="kpi-num" id="kToolVal">22 项</div>
+            <div class="kpi-num" id="kToolVal">30 项</div>
             <div class="kpi-sub" id="kToolSub">累计调用 0 次</div>
           </div>
           <div class="ring-wrap">
@@ -837,7 +841,7 @@
             <div class="ico-box violet"><svg class="ico" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect x="3" y="3" width="7" height="7" rx="2"/><rect x="14" y="3" width="7" height="7" rx="2"/><rect x="14" y="14" width="7" height="7" rx="2"/><rect x="3" y="14" width="7" height="7" rx="2"/></svg></div>
             <h2>已装载原生技能矩阵</h2>
           </div>
-          <span class="chip violet" id="toolsTag">22 技能</span>
+          <span class="chip violet" id="toolsTag">30 技能</span>
         </div>
         <div class="tools-grid" id="toolsGrid"></div>
       </div>

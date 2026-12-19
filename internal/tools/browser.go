@@ -25,29 +25,33 @@ func removeFileDirect(p string)                   { _ = os.Remove(p) }
 func (b *Bundle) registerBrowserTools(s *mcp.Server) {
 	s.Register(&mcp.ToolDef{
 		Name:        "browser_control",
-		Description: "Full Browser Computer Use via Chrome DevTools Protocol (auto-launches occlusion-proof Chrome/Edge on port 9222 if needed). Best workflows: (1) call 'annotate' to get [1][2][3] IDs + page text preview, then 'click_id' / 'type_id'; (2) pass action='steps' with up to 20 actions (navigate, wait, annotate, type_id, type_selector, click_id, click_selector, scroll, get_text, eval_js, screenshot) to execute an entire browser flow in ONE round-trip; (3) pass save_path on 'screenshot' to save PNG directly to disk with auto preview_url + visual_audit; (4) call action='close' when done to cleanly shut down the debug browser.",
+		Description: "Full Browser Computer Use via Chrome DevTools Protocol (auto-launches occlusion-proof Chrome/Edge on port 9222 if needed). Best workflows: (1) call 'annotate' to get [1][2][3] IDs + page text preview, then 'click_id' / 'type_id' / 'select_id'; (2) pass action='steps' with up to 20 actions (navigate, set_viewport, wait, annotate, type_id, type_selector, click_id, click_selector, select_id, select_selector, scroll, get_text, eval_js, dom_audit, screenshot) to execute an entire browser flow in ONE round-trip; (3) pass save_path (plus optional width/height/dpr e.g. dpr=2 for Retina) on 'screenshot' to save PNG directly to disk with auto preview_url, markdown_preview, visual_audit, and dom_audit (no extra preview_media call needed!); (4) call action='close' when done to cleanly shut down the debug browser.",
 		InputSchema: schemaObj(map[string]any{
-			"action":           schemaStr("One of: list_tabs, new_tab, navigate, back, annotate, click_id, type_id, click_selector, type_selector, scroll, get_text, eval_js, screenshot, steps, close"),
+			"action":           schemaStr("One of: list_tabs, new_tab, navigate, back, set_viewport, annotate, click_id, type_id, select_id, click_selector, type_selector, select_selector, scroll, get_text, eval_js, dom_audit, screenshot, steps, close"),
 			"url":              schemaStr("Target URL (for navigate / new_tab)"),
-			"element_id":       schemaInt("Numeric badge ID returned by 'annotate' (for click_id / type_id)"),
-			"selector":         schemaStr("CSS selector (for click_selector / type_selector)"),
-			"text":             schemaStr("Text to type (for type_id / type_selector)"),
+			"element_id":       schemaInt("Numeric badge ID returned by 'annotate' (for click_id / type_id / select_id)"),
+			"selector":         schemaStr("CSS selector (for click_selector / type_selector / select_selector)"),
+			"text":             schemaStr("Text to type (for type_id / type_selector) or option label text (for select_id / select_selector)"),
+			"value":            schemaStr("Option value to select (for select_id / select_selector)"),
 			"clear":            schemaBool("Clear existing input text before typing (default true)"),
 			"submit":           schemaBool("Press Enter after typing (default false)"),
 			"delta_y":          schemaInt("Vertical scroll pixels (positive=down, negative=up, default 600)"),
 			"expression":       schemaStr("JavaScript expression (for eval_js)"),
+			"width":            schemaInt("Viewport width in CSS pixels (for set_viewport or optional resize before screenshot, e.g. 1440 or 390)"),
+			"height":           schemaInt("Viewport height in CSS pixels (for set_viewport or optional resize before screenshot, e.g. 900 or 844)"),
+			"dpr":              map[string]any{"type": "number", "description": "Device scale factor / DPR for crisp Retina screenshots (e.g. 2 for 2x Retina, default 1)"},
 			"tab_index":        schemaInt("Tab index from list_tabs (default 0)"),
-			"save_path":        schemaStr("Optional file path to save PNG screenshot directly on disk (for screenshot / screenshot_after) and auto-publish 1-click preview URL"),
+			"save_path":        schemaStr("Optional file path to save PNG screenshot directly on disk (for screenshot / screenshot_after) and auto-publish 1-click preview URL + visual_audit + dom_audit"),
 			"full_page":        schemaBool("Capture full scrollable page beyond viewport (for screenshot, default false)"),
 			"headless":         schemaBool("When auto-launching a fresh debug browser, launch in headless=new mode with zero visible window (default false)"),
 			"screenshot_after": schemaBool("Capture updated screenshot after click/type/scroll (default false)"),
 			"steps": map[string]any{
 				"type":        "array",
-				"description": "Batch macro array of up to 20 browser action objects (for action='steps'), each with 'action' (navigate, wait, annotate, click_id, click_selector, type_id, type_selector, scroll, get_text, eval_js, screenshot, back) and its params (e.g. ms for wait, save_path for screenshot).",
+				"description": "Batch macro array of up to 20 browser action objects (for action='steps'), each with 'action' (navigate, set_viewport, wait, annotate, click_id, click_selector, type_id, type_selector, select_id, select_selector, scroll, get_text, eval_js, dom_audit, screenshot, back) and its params.",
 				"items":       map[string]any{"type": "object"},
 			},
 		}, []string{"action"}),
-		Annotations: writeAnnot("Browser Computer Use (Set-of-Mark + CDP + Batch Steps)"),
+		Annotations: writeAnnot("Browser Computer Use (Set-of-Mark + CDP + Batch Steps + DOM Audit)"),
 		Handler:     b.handleBrowserControl,
 	})
 }
@@ -354,6 +358,122 @@ const annotateJS = `(() => {
 
 const clearBadgesJS = `document.querySelectorAll('.__mcp_som_badge').forEach(e => e.remove())`
 
+const errorCollectorJS = `(() => {
+  if (window.__mcpErrHooked) return;
+  window.__mcpErrHooked = true;
+  window.__mcpConsoleErrors = window.__mcpConsoleErrors || [];
+  const push = (kind, msg) => {
+    try {
+      const s = String(msg || '').slice(0, 300);
+      if (window.__mcpConsoleErrors.length < 50) window.__mcpConsoleErrors.push(kind + ': ' + s);
+    } catch {}
+  };
+  const origErr = console.error;
+  console.error = function(...a) {
+    push('console.error', a.map(x => typeof x === 'object' ? JSON.stringify(x) : String(x)).join(' '));
+    return origErr.apply(this, a);
+  };
+  window.addEventListener('error', (e) => push('error', (e.message || 'script error') + (e.filename ? ' @' + e.filename + ':' + e.lineno : '')));
+  window.addEventListener('unhandledrejection', (e) => push('unhandledrejection', e.reason?.message || String(e.reason || 'rejected')));
+})();`
+
+const domAuditJS = `(() => {
+  const vw = window.innerWidth, vh = window.innerHeight;
+  const sw = document.documentElement?.scrollWidth || 0;
+  const sh = document.documentElement?.scrollHeight || 0;
+  const brokenImages = [];
+  for (const img of document.querySelectorAll('img')) {
+    const cs = getComputedStyle(img);
+    if (cs.display === 'none' || cs.visibility === 'hidden') continue;
+    if (img.complete && img.naturalWidth === 0) {
+      brokenImages.push((img.getAttribute('src') || img.alt || 'img').slice(0, 120));
+    }
+  }
+  const clipped = [];
+  const candidates = document.querySelectorAll('h1,h2,h3,h4,p,button,a,input,select,.card,section,header,nav');
+  for (const el of candidates) {
+    if (clipped.length >= 12) break;
+    const cs = getComputedStyle(el);
+    if (cs.display === 'none' || cs.visibility === 'hidden' || parseFloat(cs.opacity) === 0) continue;
+    const r = el.getBoundingClientRect();
+    if (r.width < 4 || r.height < 4) continue;
+    if (r.right > vw + 4 && !el.closest('[style*="overflow-x"]')) {
+      const lbl = (el.innerText || el.getAttribute('aria-label') || el.tagName).trim().replace(/\s+/g, ' ').slice(0, 50);
+      clipped.push({ tag: el.tagName.toLowerCase(), right: Math.round(r.right), viewportW: vw, text: lbl });
+    }
+  }
+  const errs = Array.isArray(window.__mcpConsoleErrors) ? window.__mcpConsoleErrors.slice(0, 30) : [];
+  const overflowPx = Math.max(0, sw - vw);
+  const issues = [];
+  if (overflowPx > 2) issues.push('horizontal_overflow(' + overflowPx + 'px)');
+  if (brokenImages.length > 0) issues.push('broken_images(' + brokenImages.length + ')');
+  if (clipped.length > 0) issues.push('right_edge_clipped_elements(' + clipped.length + ')');
+  if (errs.length > 0) issues.push('js_console_errors(' + errs.length + ')');
+  return {
+    ok: issues.length === 0,
+    url: location.href,
+    title: document.title,
+    viewport: { width: vw, height: vh, dpr: window.devicePixelRatio || 1 },
+    scroll: { width: sw, height: sh, horizontal_overflow: overflowPx > 2, overflow_px: overflowPx },
+    broken_images: brokenImages,
+    right_edge_clipped: clipped,
+    console_errors: errs,
+    issues,
+    summary: issues.length === 0 ? 'DOM layout & JS console clean (0 overflow, 0 broken images, 0 console errors).' : ('DOM issues detected: ' + issues.join(', '))
+  };
+})()`
+
+func floatArg(args map[string]any, key string, def float64) float64 {
+	v, ok := args[key]
+	if !ok || v == nil {
+		return def
+	}
+	switch n := v.(type) {
+	case float64:
+		return n
+	case int:
+		return float64(n)
+	case int64:
+		return float64(n)
+	default:
+		return def
+	}
+}
+
+func (c *cdpSession) setViewport(width, height int, dpr float64) error {
+	if width <= 0 {
+		width = 1280
+	}
+	if height <= 0 {
+		height = 900
+	}
+	if width > 3840 {
+		width = 3840
+	}
+	if height > 2400 {
+		height = 2400
+	}
+	if dpr <= 0 {
+		dpr = 1
+	}
+	if dpr > 3 {
+		dpr = 3
+	}
+	_, err := c.call("Emulation.setDeviceMetricsOverride", map[string]any{
+		"width":             width,
+		"height":            height,
+		"deviceScaleFactor": dpr,
+		"mobile":            width <= 500,
+	})
+	return err
+}
+
+func (c *cdpSession) installErrorCollector() {
+	_, _ = c.callWithTimeout("Page.enable", nil, 2*time.Second)
+	_, _ = c.callWithTimeout("Page.addScriptToEvaluateOnNewDocument", map[string]any{"source": errorCollectorJS}, 2*time.Second)
+	_, _ = c.evalValue(errorCollectorJS)
+}
+
 // saveBrowserScreenshot saves base64 PNG to savePath (if provided), runs visual audit, and publishes preview URL.
 func (b *Bundle) saveBrowserScreenshot(ctx context.Context, shotB64, saveRaw, title string) (map[string]any, error) {
 	out := map[string]any{"ok": true}
@@ -419,11 +539,24 @@ func (b *Bundle) execBrowserStep(ctx context.Context, sess *cdpSession, tabTitle
 		time.Sleep(time.Duration(ms) * time.Millisecond)
 		return map[string]any{"ok": true, "action": "wait", "ms": ms}, "", nil
 
+	case "set_viewport":
+		w := intArg(step, "width", 1280)
+		h := intArg(step, "height", 900)
+		dpr := floatArg(step, "dpr", 1)
+		if err := sess.setViewport(w, h, dpr); err != nil {
+			return nil, "", err
+		}
+		return map[string]any{"ok": true, "action": "set_viewport", "width": w, "height": h, "dpr": dpr}, "", nil
+
 	case "navigate":
 		u := strArg(step, "url", "")
 		if u == "" {
 			return nil, "", errors.New("url is required")
 		}
+		if intArg(step, "width", 0) > 0 || intArg(step, "height", 0) > 0 || floatArg(step, "dpr", 0) > 0 {
+			_ = sess.setViewport(intArg(step, "width", 1280), intArg(step, "height", 900), floatArg(step, "dpr", 1))
+		}
+		sess.installErrorCollector()
 		res, err := sess.call("Page.navigate", map[string]any{"url": u})
 		if err != nil {
 			return nil, "", err
@@ -560,7 +693,74 @@ func (b *Bundle) execBrowserStep(ctx context.Context, sess *cdpSession, tabTitle
 		}
 		return map[string]any{"ok": true, "action": "get_text", "text": txt}, "", nil
 
+	case "select_id", "select_selector":
+		sel, err := resolveBrowserSelector(action, step)
+		if err != nil {
+			return nil, "", err
+		}
+		wantVal := strArg(step, "value", "")
+		wantText := strArg(step, "text", "")
+		if wantVal == "" && wantText == "" {
+			return nil, "", errors.New("value or text is required for select_id / select_selector")
+		}
+		selJSON, _ := json.Marshal(sel)
+		valJSON, _ := json.Marshal(wantVal)
+		txtJSON, _ := json.Marshal(wantText)
+		selectJS := fmt.Sprintf(`(() => {
+			const el = document.querySelector(%s);
+			if (!el) return { found: false };
+			if (el.tagName !== 'SELECT') return { found: true, notSelect: true, tag: el.tagName.toLowerCase() };
+			const wantVal = %s;
+			const wantTxt = %s;
+			const opts = Array.from(el.options || []);
+			let match = null;
+			if (wantVal !== '') match = opts.find(o => o.value === wantVal);
+			if (!match && wantTxt !== '') {
+				const low = wantTxt.trim().toLowerCase();
+				match = opts.find(o => (o.textContent || '').trim().toLowerCase() === low)
+				     || opts.find(o => (o.textContent || '').trim().toLowerCase().includes(low));
+			}
+			if (!match) return { found: true, matched: false, available: opts.map(o => ({ value: o.value, text: (o.textContent || '').trim() })).slice(0, 20) };
+			el.value = match.value;
+			el.dispatchEvent(new Event('input', { bubbles: true }));
+			el.dispatchEvent(new Event('change', { bubbles: true }));
+			return { found: true, matched: true, selected_value: match.value, selected_text: (match.textContent || '').trim() };
+		})()`, string(selJSON), string(valJSON), string(txtJSON))
+		val, err := sess.evalValue(selectJS)
+		if err != nil {
+			return nil, "", err
+		}
+		m, _ := val.(map[string]any)
+		if m == nil || m["found"] != true {
+			return nil, "", fmt.Errorf("select element not found for %s", sel)
+		}
+		if m["notSelect"] == true {
+			return nil, "", fmt.Errorf("element %s is <%v>, not <select>", sel, m["tag"])
+		}
+		if m["matched"] != true {
+			return nil, "", fmt.Errorf("no matching <option> for value=%q text=%q (available=%v)", wantVal, wantText, m["available"])
+		}
+		return map[string]any{
+			"ok":             true,
+			"action":         action,
+			"selector":       sel,
+			"selected_value": m["selected_value"],
+			"selected_text":  m["selected_text"],
+		}, "", nil
+
+	case "dom_audit":
+		val, err := sess.evalValue(domAuditJS)
+		if err != nil {
+			return nil, "", err
+		}
+		return map[string]any{"ok": true, "action": "dom_audit", "dom_audit": val}, "", nil
+
 	case "screenshot":
+		if intArg(step, "width", 0) > 0 || intArg(step, "height", 0) > 0 || floatArg(step, "dpr", 0) > 0 {
+			_ = sess.setViewport(intArg(step, "width", 1280), intArg(step, "height", 900), floatArg(step, "dpr", 1))
+			time.Sleep(120 * time.Millisecond)
+		}
+		domAudit, _ := sess.evalValue(domAuditJS)
 		fullPage := boolArg(step, "full_page", false)
 		shot, err := sess.screenshotBase64(fullPage)
 		if err != nil {
@@ -573,6 +773,9 @@ func (b *Bundle) execBrowserStep(ctx context.Context, sess *cdpSession, tabTitle
 		}
 		res["action"] = "screenshot"
 		res["title"] = tabTitle
+		if domAudit != nil {
+			res["dom_audit"] = domAudit
+		}
 		return res, shot, nil
 
 	default:

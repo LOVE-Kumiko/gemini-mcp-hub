@@ -83,6 +83,7 @@ func main() {
 	guard := security.NewGuard(cfgMgr)
 	mediaStore := media.NewStore(cfgMgr, log, guard)
 	mcpSrv := mcp.NewServer(cfgMgr, log, guard)
+	defer mcpSrv.Close()
 	mcpSrv.SetMediaHandler(mediaStore)
 	bundle := tools.NewBundle(cfgMgr, log, guard)
 	bundle.SetMediaStore(mediaStore)

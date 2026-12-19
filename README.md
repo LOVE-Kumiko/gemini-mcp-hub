@@ -33,7 +33,7 @@
   <img src="./docs/screenshots/dashboard-light.png" alt="Gemini MCP Hub 本机控制台 - 浅色模式" width="100%" />
 </p>
 
-| 夜间深色主题（Dark Mode） | 29 项原生技能矩阵 & 目录白名单 |
+| 夜间深色主题（Dark Mode） | 30 项原生技能矩阵 & 目录白名单 |
 | :---: | :---: |
 | <img src="./docs/screenshots/dashboard-dark.png" alt="Gemini MCP Hub 本机控制台 - 深色模式" width="100%" /> | <img src="./docs/screenshots/tools-grid.png" alt="Gemini MCP Hub 技能矩阵与目录白名单" width="100%" /> |
 
@@ -76,12 +76,12 @@ flowchart LR
 | 分类 | 工具列表 | 核心亮点 |
 | :--- | :--- | :--- |
 | **文件与代码 (9)** | `list_dir` `read_file` `batch_read` `code_outline` `write_file` `edit_file` `find_files` `grep_search` `fs_manage` | 多核并发 `grep_search`；`read_file` 自动识别本地图片/视频并做视觉检视；写 `.ps1` 自动补 UTF-8 BOM；修改/删除前自动建检查点 |
-| **媒体自检与一键预览 (1)** | `preview_media` | 本地图片高清视觉自检、视频自动抽多帧时间轴分镜图供 Gemini 肉眼把关；同时生成 128 位令牌保护的**一键在线预览页**（支持 MP4 流式拖动播放、高清大图缩放、桌面/手机通用及本机一键定位文件夹） |
+| **媒体自检与一键预览 (1)** | `preview_media` | 本地图片高清视觉自检、视频自动抽多帧时间轴分镜图与 `visual_audit` 像素+OCR 审计（覆写重渲自动清缓存）；同时生成 128 位令牌保护的**一键在线预览页**（支持 MP4 流式拖动播放、高清大图缩放、桌面/手机通用及本机一键定位文件夹） |
 | **连招与记忆 (4)** | `project_bootstrap` `run_pipeline` `edit_and_verify` `local_memory` | 1 步摸清项目；1 次往返本机零延迟连跑 10 步；改码后自动跑测试、失败自动回滚；跨对话持久记忆 |
-| **Git (2)** | `git_inspect` `git_action` | 非交互式安全查看状态/Diff/日志与提交、切分支、推送 |
-| **终端与系统 (6)** | `run_shell` `job_status` `terminal_session` `run_script` `system_inspect` `manage_process` | 25s 自动转静默后台防云端超时；全链路 UTF-8（自动注入 `PYTHONUTF8=1`）；持久有状态 PowerShell 会话 |
-| **桌面 Computer Use (5)** | `desktop_list_windows` `desktop_screenshot` `desktop_ocr_find` `desktop_input` `desktop_clipboard` | 原生 Win32 毫秒级窗口/键鼠/拖拽/20 步连招；截屏支持坐标网格、直接落盘预览与附带 OCR；离线 UTF-8 WinRT OCR 精准返回屏幕文字坐标 |
-| **浏览器 Computer Use (1)** | `browser_control` | 纯 Go CDP 反节流极速操控（无后台 5 秒卡顿）；支持 **Set-of-Mark `[1][2][3]`**、单次最多 **20 步 `steps` 批量连招**、`screenshot(save_path)` 直存审计与 `close` 零残留关闭 |
+| **Git (2)** | `git_inspect` `git_action` | 非交互式安全查看状态/Diff/日志，支持 `init -b`、一步 `checkout -b`、`branch -M`、自动补齐作者信息提交与推送 |
+| **终端与系统 (6)** | `run_shell` `job_status` `terminal_session` `run_script` `system_inspect` `manage_process` | 25s 自动转静默后台防云端超时；全链路 UTF-8；持久有状态 PowerShell 会话；`manage_process` 支持端口过滤、`show_window`、日志捕获与 `wait_port` 启动就绪/崩溃探测 |
+| **桌面 Computer Use (5)** | `desktop_list_windows` `desktop_screenshot` `desktop_ocr_find` `desktop_input` `desktop_clipboard` | 原生 Win32 毫秒级窗口列表（含前台/最小化/Z 序）、真焦点校验与失焦自动熔断连招、裁剪区限定离线 UTF-8 WinRT OCR 与坐标网格截屏 |
+| **浏览器 Computer Use (1)** | `browser_control` | 纯 Go CDP 反节流极速操控；支持 **Set-of-Mark `[1][2][3]`**、20 步 `steps` 连招（含 `<select>` 下拉选择、Retina `dpr`/移动端视口模拟）、自动捕获 JS 报错与 **DOM 布局溢出审计（`dom_audit`）**、`screenshot(save_path)` 一键预览及 `close` 零残留关闭 |
 | **派活与排障 (2)** | `dispatch_antigravity` `hub_logs` | 可选把大型工程异步派发给本机 CLI 代理后台执行；随时查询带 `req_id` 与耗时的结构化运行日志 |
 
 ---
@@ -111,7 +111,7 @@ flowchart LR
 ### 第 3 步：粘贴 1 个链接进 Gemini
 1. 在控制台右上角点 **「复制接入地址」**。
 2. 打开 **Gemini 网页版 / 桌面端 → 设置 → 关联应用（Connectors）→ `+ 自定义`**，粘贴地址保存（OAuth 两项留空），并把工具权限设为 **「允许」**。
-3. （强烈推荐）前往 Gemini **「技能（Skills）」** 新建纯英文名称技能（如 `local-dev-agent`），粘贴 [docs/SKILL-PROMPT.md](./docs/SKILL-PROMPT.md) 里的指令；做复杂任务时选择 **「任务」模式 + 深度推理模型** 并 `@local-dev-agent` + `@Gemini MCP Hub`！
+3. **重要使用提示**：在 Gemini 网页版新建对话时，务必先从「对话」切换到 **「任务」模式（Tasks）** 再 `@` 挂载你的本机连接器（普通对话模式不会加载自定义 MCP 工具）；推荐顺手新建纯英文技能（如 `local-dev-agent`）并粘贴 [docs/SKILL-PROMPT.md](./docs/SKILL-PROMPT.md) 中的指令。
 
 <details>
 <summary>开发者高级方式：命令行部署 Worker / 源码编译</summary>

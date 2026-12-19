@@ -111,14 +111,26 @@ func TestInspectImageAndPreviewStore(t *testing.T) {
 	if meta["isLoopback"] != false {
 		t.Fatalf("expected isLoopback=false for proxied request, got %v", meta["isLoopback"])
 	}
+	if rawU, _ := meta["rawUrl"].(string); !strings.Contains(rawU, "?v=") {
+		t.Fatalf("expected cache-busting ?v= query param in rawUrl, got %q", rawU)
+	}
 
-	// 5. Raw file supports HTTP 206 Range streaming
+	// 5. Raw file supports HTTP 206 Range streaming and no-cache revalidation header
 	rec = httptest.NewRecorder()
 	req = httptest.NewRequest(http.MethodGet, "/v/"+item.Token+"/raw/demo_big.png", nil)
 	req.Header.Set("Range", "bytes=0-127")
 	store.ServeHTTP(rec, req)
 	if rec.Code != http.StatusPartialContent || rec.Body.Len() != 128 {
 		t.Fatalf("range request failed: code=%d len=%d", rec.Code, rec.Body.Len())
+	}
+	if cc := rec.Header().Get("Cache-Control"); !strings.Contains(cc, "no-cache") {
+		t.Fatalf("expected no-cache Cache-Control on raw media, got %q", cc)
+	}
+
+	// 5b. InspectImageWithOptions(includeAudit=false) skips audit cleanly
+	noAuditInsp, err := InspectImageWithOptions(context.Background(), imgPath, 900, false, 40)
+	if err != nil || noAuditInsp.Audit != nil {
+		t.Fatalf("expected nil audit when includeAudit=false, got err=%v audit=%+v", err, noAuditInsp.Audit)
 	}
 
 	// 6. Revoke token -> 404

@@ -9,6 +9,7 @@ import (
 	"errors"
 	"fmt"
 	"io"
+	"net"
 	"os"
 	"os/exec"
 	"path/filepath"
@@ -57,14 +58,8 @@ func (j *shellJob) kill() {
 func (j *shellJob) snapshot() map[string]any {
 	j.mu.Lock()
 	defer j.mu.Unlock()
-	out := j.stdout.String()
-	errStr := j.stderr.String()
-	if len(out) > 16000 {
-		out = "...(truncated)\n" + out[len(out)-16000:]
-	}
-	if len(errStr) > 8000 {
-		errStr = "...(truncated)\n" + errStr[len(errStr)-8000:]
-	}
+	out := truncateTailRunes(j.stdout.String(), 16000, "...(truncated)\n")
+	errStr := truncateTailRunes(j.stderr.String(), 8000, "...(truncated)\n")
 	dur := time.Since(j.startedAt).Milliseconds()
 	if !j.finishedAt.IsZero() {
 		dur = j.finishedAt.Sub(j.startedAt).Milliseconds()
@@ -181,18 +176,23 @@ func (b *Bundle) registerExecTools(s *mcp.Server) {
 
 	s.Register(&mcp.ToolDef{
 		Name:        "manage_process",
-		Description: "List processes/ports, start a detached background process, or kill a process tree by PID.",
+		Description: "List processes/ports (with optional port/filter), start a detached background or visible GUI process (with optional show_window, log_file capture, and wait_port readiness/crash check), or kill a process tree by PID.",
 		InputSchema: schemaObj(map[string]any{
-			"action":  schemaStr("One of: list, ports, start, kill"),
-			"filter":  schemaStr("Name filter for list"),
-			"pid":     schemaInt("Process ID to kill (for kill)"),
-			"command": schemaStr("Executable path or command (for start)"),
+			"action":      schemaStr("One of: list, ports, start, kill"),
+			"filter":      schemaStr("Substring filter for process name (list) or address/port/pid (ports)"),
+			"port":        schemaInt("Exact TCP port number filter (for ports)"),
+			"pid":         schemaInt("Process ID to kill (for kill)"),
+			"command":     schemaStr("Executable path or command (for start)"),
 			"args": map[string]any{
 				"type":        "array",
 				"description": "Arguments array (for start)",
 				"items":       map[string]any{"type": "string"},
 			},
-			"cwd": schemaStr("Working directory (for start)"),
+			"cwd":         schemaStr("Working directory (for start)"),
+			"show_window": schemaBool("For start: show visible GUI window instead of hiding it (default false; set true for GUI apps like notepad.exe)"),
+			"log_file":    schemaStr("For start: optional file path to capture combined stdout/stderr logs"),
+			"wait_port":   schemaInt("For start: optional local TCP port to wait for readiness (detects immediate startup crashes too)"),
+			"wait_ms":     schemaInt("For start: max milliseconds to wait for wait_port or early crash check (default 5000 when wait_port > 0, max 15000)"),
 		}, []string{"action"}),
 		Annotations: writeAnnot("Manage local processes"),
 		Handler:     b.handleManageProcess,
@@ -232,7 +232,7 @@ func (b *Bundle) startManagedJob(ctx context.Context, cmd *exec.Cmd, label, cwd 
 		timeoutSec = 1800
 	}
 
-	id := fmt.Sprintf("job-%s-%04d", time.Now().Format("150405"), time.Now().Nanosecond()%10000)
+	id := fmt.Sprintf("job-%s-%04d", time.Now().Format("150405"), nextUniqueSeq()%10000)
 	job := &shellJob{
 		id:        id,
 		label:     label,
@@ -428,10 +428,7 @@ func (b *Bundle) handleRunShell(ctx context.Context, args map[string]any) (*mcp.
 	cmd.Env = append(cmd.Environ(), "PYTHONUTF8=1", "PYTHONIOENCODING=utf-8", "LC_ALL=C.UTF-8")
 	hideWindow(cmd)
 
-	label := command
-	if len(label) > 60 {
-		label = label[:60] + "..."
-	}
+	label := truncateHeadRunes(command, 60, "...")
 	return b.startManagedJob(ctx, cmd, label, cwd, waitSec, timeoutSec, nil)
 }
 
@@ -490,7 +487,7 @@ func (b *Bundle) handleTerminalSession(ctx context.Context, args map[string]any)
 			return nil, err
 		}
 
-		id := fmt.Sprintf("term-%d", time.Now().UnixNano()%1000000)
+		id := fmt.Sprintf("term-%s-%04d", time.Now().Format("150405"), nextUniqueSeq()%10000)
 		sess := &termSession{
 			id:       id,
 			shell:    "powershell",
@@ -560,7 +557,7 @@ func (b *Bundle) handleTerminalSession(ctx context.Context, args map[string]any)
 			}
 		}
 
-		sentinel := fmt.Sprintf("__MCP_END_%d__", time.Now().UnixNano())
+		sentinel := fmt.Sprintf("__MCP_END_%d_%d__", time.Now().UnixNano(), nextUniqueSeq())
 		payload := fmt.Sprintf("%s\nWrite-Output '%s'\n", command, sentinel)
 		if _, err := io.WriteString(sess.stdin, payload); err != nil {
 			return nil, err
@@ -680,12 +677,12 @@ func (b *Bundle) handleSystemInspect(ctx context.Context, args map[string]any) (
 	}
 
 	if boolArg(args, "include_ports", true) {
-		res["listeningPorts"] = listListeningPorts(ctx)
+		res["listeningPorts"] = listListeningPorts(ctx, 0, "")
 	}
 	return mcp.JSONResult(res), nil
 }
 
-func listListeningPorts(ctx context.Context) []map[string]any {
+func listListeningPorts(ctx context.Context, portFilter int, textFilter string) []map[string]any {
 	tctx, cancel := context.WithTimeout(ctx, 5*time.Second)
 	defer cancel()
 	cmd := exec.CommandContext(tctx, "netstat.exe", "-ano", "-p", "TCP")
@@ -694,20 +691,33 @@ func listListeningPorts(ctx context.Context) []map[string]any {
 	if err != nil {
 		return nil
 	}
+	portSuffix := ""
+	if portFilter > 0 {
+		portSuffix = fmt.Sprintf(":%d", portFilter)
+	}
+	needle := strings.ToLower(strings.TrimSpace(textFilter))
 	seen := map[string]bool{}
-	var ports []map[string]any
+	ports := make([]map[string]any, 0)
 	for _, line := range strings.Split(string(out), "\n") {
 		fields := strings.Fields(line)
 		if len(fields) < 5 || fields[3] != "LISTENING" {
 			continue
 		}
-		key := fields[1] + "|" + fields[4]
+		addr := fields[1]
+		pid := fields[4]
+		if portSuffix != "" && !strings.HasSuffix(addr, portSuffix) {
+			continue
+		}
+		if needle != "" && !strings.Contains(strings.ToLower(addr), needle) && !strings.Contains(strings.ToLower(pid), needle) {
+			continue
+		}
+		key := addr + "|" + pid
 		if seen[key] {
 			continue
 		}
 		seen[key] = true
-		ports = append(ports, map[string]any{"address": fields[1], "pid": fields[4]})
-		if len(ports) >= 60 {
+		ports = append(ports, map[string]any{"address": addr, "pid": pid})
+		if len(ports) >= 120 {
 			break
 		}
 	}
@@ -718,7 +728,10 @@ func (b *Bundle) handleManageProcess(ctx context.Context, args map[string]any) (
 	action := strings.ToLower(strArg(args, "action", ""))
 	switch action {
 	case "ports":
-		return mcp.JSONResult(map[string]any{"ports": listListeningPorts(ctx)}), nil
+		portFilter := intArg(args, "port", 0)
+		textFilter := strArg(args, "filter", "")
+		ports := listListeningPorts(ctx, portFilter, textFilter)
+		return mcp.JSONResult(map[string]any{"count": len(ports), "ports": ports}), nil
 
 	case "list":
 		filter := strings.ToLower(strings.TrimSpace(strArg(args, "filter", "")))
@@ -783,15 +796,124 @@ func (b *Bundle) handleManageProcess(ctx context.Context, args map[string]any) (
 				cargs = append(cargs, fmt.Sprint(a))
 			}
 		}
+		showWin := boolArg(args, "show_window", false)
+		logFileRaw := strings.TrimSpace(strArg(args, "log_file", ""))
+		waitPort := intArg(args, "wait_port", 0)
+		waitMs := intArg(args, "wait_ms", 0)
+		if waitPort > 0 && waitMs <= 0 {
+			waitMs = 5000
+		}
+		if waitMs > 15000 {
+			waitMs = 15000
+		}
+
+		var resolvedLog string
+		var lf *os.File
+		if logFileRaw != "" {
+			resolvedLog, err = b.guard.ResolvePath(logFileRaw, true)
+			if err != nil {
+				return nil, err
+			}
+			if err := os.MkdirAll(filepath.Dir(resolvedLog), 0o755); err != nil {
+				return nil, err
+			}
+			lf, err = os.Create(resolvedLog)
+			if err != nil {
+				return nil, err
+			}
+		}
+
 		cmd := exec.Command(bin, cargs...)
 		cmd.Dir = cwd
-		hideWindow(cmd)
+		cmd.Env = append(cmd.Environ(), "PYTHONUTF8=1", "PYTHONIOENCODING=utf-8")
+		if !showWin {
+			hideWindow(cmd)
+		}
+		if lf != nil {
+			cmd.Stdout = lf
+			cmd.Stderr = lf
+		}
+
 		if err := cmd.Start(); err != nil {
+			if lf != nil {
+				_ = lf.Close()
+			}
 			return nil, err
 		}
 		pid := cmd.Process.Pid
-		go func() { _ = cmd.Wait() }()
-		return mcp.JSONResult(map[string]any{"ok": true, "pid": pid, "command": filepath.Base(bin)}), nil
+		exitCh := make(chan error, 1)
+		go func() {
+			werr := cmd.Wait()
+			if lf != nil {
+				_ = lf.Close()
+			}
+			exitCh <- werr
+		}()
+
+		res := map[string]any{
+			"ok":          true,
+			"pid":         pid,
+			"command":     filepath.Base(bin),
+			"show_window": showWin,
+		}
+		if resolvedLog != "" {
+			res["log_file"] = resolvedLog
+		}
+
+		if waitPort > 0 || waitMs > 0 {
+			deadline := time.Now().Add(time.Duration(waitMs) * time.Millisecond)
+			portReady := false
+			exitedEarly := false
+			exitCode := 0
+			for {
+				select {
+				case werr := <-exitCh:
+					exitedEarly = true
+					if werr != nil {
+						if ee, ok := werr.(*exec.ExitError); ok {
+							exitCode = ee.ExitCode()
+						} else {
+							exitCode = -1
+						}
+					}
+				default:
+				}
+				if exitedEarly {
+					break
+				}
+				if waitPort > 0 {
+					if conn, derr := net.DialTimeout("tcp", fmt.Sprintf("127.0.0.1:%d", waitPort), 150*time.Millisecond); derr == nil {
+						_ = conn.Close()
+						portReady = true
+						break
+					}
+				}
+				if time.Now().After(deadline) {
+					break
+				}
+				time.Sleep(120 * time.Millisecond)
+			}
+			if waitPort > 0 {
+				res["wait_port"] = waitPort
+				res["port_ready"] = portReady
+				if !portReady {
+					res["ok"] = false
+				}
+			}
+			if exitedEarly {
+				res["exited_early"] = true
+				res["exit_code"] = exitCode
+				if exitCode != 0 || (waitPort > 0 && !portReady) {
+					res["ok"] = false
+				}
+			}
+			if resolvedLog != "" {
+				if data, rerr := os.ReadFile(resolvedLog); rerr == nil && len(data) > 0 {
+					res["log_preview"] = truncateTailRunes(string(data), 2000, "...(truncated)\n")
+				}
+			}
+		}
+		return mcp.JSONResult(res), nil
 
 	default:
 		return nil, fmt.Errorf("unknown manage_process action: %s", action)

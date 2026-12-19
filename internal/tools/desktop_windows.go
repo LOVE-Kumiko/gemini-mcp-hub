@@ -36,6 +36,10 @@ var (
 	procGetWindowTextLengthW     = user32.NewProc("GetWindowTextLengthW")
 	procGetWindowRect            = user32.NewProc("GetWindowRect")
 	procGetWindowThreadProcessId = user32.NewProc("GetWindowThreadProcessId")
+	procGetForegroundWindow      = user32.NewProc("GetForegroundWindow")
+	procIsIconic                 = user32.NewProc("IsIconic")
+	procBringWindowToTop         = user32.NewProc("BringWindowToTop")
+	procAttachThreadInput        = user32.NewProc("AttachThreadInput")
 	procSetForegroundWindow      = user32.NewProc("SetForegroundWindow")
 	procShowWindow               = user32.NewProc("ShowWindow")
 	procSetCursorPos             = user32.NewProc("SetCursorPos")
@@ -68,6 +72,7 @@ var (
 	procGetLogicalDrives         = kernel32.NewProc("GetLogicalDrives")
 	procSetThreadExecutionState  = kernel32.NewProc("SetThreadExecutionState")
 	procGetCurrentProcess        = kernel32.NewProc("GetCurrentProcess")
+	procGetCurrentThreadId       = kernel32.NewProc("GetCurrentThreadId")
 	procSetProcessWorkingSetSize = kernel32.NewProc("SetProcessWorkingSetSize")
 	procLstrlenW                 = kernel32.NewProc("lstrlenW")
 	procRtlMoveMemory            = kernel32.NewProc("RtlMoveMemory")
@@ -166,7 +171,7 @@ func listWindowsDisks() []map[string]any {
 func (b *Bundle) registerDesktopTools(s *mcp.Server) {
 	s.Register(&mcp.ToolDef{
 		Name:        "desktop_list_windows",
-		Description: "List visible Windows desktop windows with HWND, title, process name, PID, and screen coordinates (native Win32, zero shell overhead).",
+		Description: "List visible Windows desktop windows with HWND, title, process name, PID, screen coordinates, is_foreground, is_minimized, and z_order (native Win32, zero shell overhead), plus top-level foreground window summary.",
 		InputSchema: schemaObj(map[string]any{
 			"filter": schemaStr("Optional title/process substring filter"),
 		}, nil),
@@ -176,7 +181,7 @@ func (b *Bundle) registerDesktopTools(s *mcp.Server) {
 
 	s.Register(&mcp.ToolDef{
 		Name:        "desktop_screenshot",
-		Description: "Capture a live PNG screenshot of the Windows desktop or a cropped region. Supports grid=true (default) overlaying TRUE screen-pixel coordinate rulers, optional save_path to save directly to disk, publish_preview to get a 1-click preview URL, and include_ocr=true to return recognized screen text + (cx, cy) coordinates alongside the image.",
+		Description: "Capture a live PNG screenshot of the Windows desktop or a cropped region. Supports grid=true (default) overlaying TRUE screen-pixel coordinate rulers, optional save_path to save directly to disk, publish_preview to get a 1-click preview URL, and include_ocr=true to return recognized text + true native screen (cx, cy) coordinates scoped strictly to the captured region.",
 		InputSchema: schemaObj(map[string]any{
 			"x":               schemaInt("Optional crop X coordinate in native screen pixels"),
 			"y":               schemaInt("Optional crop Y coordinate in native screen pixels"),
@@ -186,7 +191,7 @@ func (b *Bundle) registerDesktopTools(s *mcp.Server) {
 			"max_width":       schemaInt("Downscale wide HiDPI screenshots for fast transfer (default 1400, 0 = original size)"),
 			"save_path":       schemaStr("Optional file path to save the PNG screenshot directly on disk"),
 			"publish_preview": schemaBool("Register saved screenshot for 1-click Preview URL (default true when save_path is set)"),
-			"include_ocr":     schemaBool("Also run offline WinRT OCR and attach screen text + (cx, cy) coordinates in JSON text (default false)"),
+			"include_ocr":     schemaBool("Also run offline WinRT OCR on the captured region and attach recognized text + true native (cx, cy) coordinates in JSON text (default false)"),
 		}, nil),
 		Annotations: readOnlyAnnot("Capture desktop screenshot with coordinate grid"),
 		Handler:     b.handleDesktopScreenshot,
@@ -194,9 +199,13 @@ func (b *Bundle) registerDesktopTools(s *mcp.Server) {
 
 	s.Register(&mcp.ToolDef{
 		Name:        "desktop_ocr_find",
-		Description: "Run offline Windows WinRT OCR on the current screen and return all recognized text lines with their exact screen center coordinates (cx, cy).",
+		Description: "Run offline Windows WinRT OCR on the full screen or an optional cropped region (x, y, width, height) and return recognized text lines with their exact native screen center coordinates (cx, cy).",
 		InputSchema: schemaObj(map[string]any{
-			"query": schemaStr("Optional text substring to filter matching lines"),
+			"query":  schemaStr("Optional text substring to filter matching lines"),
+			"x":      schemaInt("Optional crop X coordinate in native screen pixels"),
+			"y":      schemaInt("Optional crop Y coordinate in native screen pixels"),
+			"width":  schemaInt("Optional crop width (0 = full screen)"),
+			"height": schemaInt("Optional crop height (0 = full screen)"),
 		}, nil),
 		Annotations: readOnlyAnnot("Offline desktop OCR text finder"),
 		Handler:     b.handleDesktopOCR,
@@ -204,20 +213,21 @@ func (b *Bundle) registerDesktopTools(s *mcp.Server) {
 
 	s.Register(&mcp.ToolDef{
 		Name:        "desktop_input",
-		Description: "Native Win32 desktop Computer Use: click, double_click, right_click, move, drag, scroll, type_text, hotkey, focus_window, sleep — OR pass 'steps' array to execute a multi-step GUI macro in ONE round-trip, optionally returning a post-action grid screenshot via screenshot_after=true.",
+		Description: "Native Win32 desktop Computer Use: click, double_click, right_click, move, drag, scroll, type_text, hotkey, focus_window (verifies real GetForegroundWindow focus!), sleep — OR pass 'steps' array to execute a multi-step GUI macro in ONE round-trip (aborts automatically if focus_window fails so subsequent keys never hit the wrong app).",
 		InputSchema: schemaObj(map[string]any{
-			"action":           schemaStr("Single action: click, double_click, right_click, move, drag, scroll, type_text, hotkey, focus_window, sleep (omit when using steps)"),
-			"x":                schemaInt("Screen X pixel coordinate"),
-			"y":                schemaInt("Screen Y pixel coordinate"),
-			"to_x":             schemaInt("End X coordinate (for drag)"),
-			"to_y":             schemaInt("End Y coordinate (for drag)"),
-			"delta":            schemaInt("Scroll notches (positive=up, negative=down, default -3)"),
-			"text":             schemaStr("Unicode text to type (for type_text)"),
-			"keys":             schemaStr("Hotkey combo like 'ctrl+c', 'ctrl+shift+s', 'alt+tab', 'enter' (for hotkey)"),
-			"hwnd":             schemaInt("Window handle HWND (for focus_window)"),
-			"ms":               schemaInt("Sleep duration in milliseconds (for sleep, max 10000)"),
-			"steps":            map[string]any{"type": "array", "description": "Optional multi-step GUI macro array of action objects (max 20 steps) executed sequentially in 1 round-trip"},
-			"screenshot_after": schemaBool("Capture and attach a coordinate-grid screenshot after executing actions (default false)"),
+			"action":              schemaStr("Single action: click, double_click, right_click, move, drag, scroll, type_text, hotkey, focus_window, sleep (omit when using steps)"),
+			"x":                   schemaInt("Screen X pixel coordinate"),
+			"y":                   schemaInt("Screen Y pixel coordinate"),
+			"to_x":                schemaInt("End X coordinate (for drag)"),
+			"to_y":                schemaInt("End Y coordinate (for drag)"),
+			"delta":               schemaInt("Scroll notches (positive=up, negative=down, default -3)"),
+			"text":                schemaStr("Unicode text to type (for type_text)"),
+			"keys":                schemaStr("Hotkey combo like 'ctrl+c', 'ctrl+shift+s', 'alt+tab', 'enter' (for hotkey)"),
+			"hwnd":                schemaInt("Window handle HWND (for focus_window)"),
+			"ms":                  schemaInt("Sleep duration in milliseconds (for sleep, max 10000)"),
+			"steps":               map[string]any{"type": "array", "description": "Optional multi-step GUI macro array of action objects (max 20 steps) executed sequentially in 1 round-trip"},
+			"abort_on_focus_fail": schemaBool("When using steps, abort remaining steps immediately if focus_window fails to acquire foreground focus (default true)"),
+			"screenshot_after":    schemaBool("Capture and attach a coordinate-grid screenshot after executing actions (default false)"),
 		}, nil),
 		Annotations: writeAnnot("Desktop Computer Use mouse/keyboard/macros"),
 		Handler:     b.handleDesktopInput,
@@ -251,19 +261,41 @@ func getProcessName(pid uint32) string {
 	return filepath.Base(syscall.UTF16ToString(buf[:size]))
 }
 
+func getWindowTitleAndProc(hwnd uintptr) (string, string, uint32) {
+	if hwnd == 0 {
+		return "", "", 0
+	}
+	var title string
+	if length, _, _ := procGetWindowTextLengthW.Call(hwnd); length > 0 {
+		buf := make([]uint16, length+1)
+		_, _, _ = procGetWindowTextW.Call(hwnd, uintptr(unsafe.Pointer(&buf[0])), length+1)
+		title = syscall.UTF16ToString(buf)
+	}
+	var pid uint32
+	_, _, _ = procGetWindowThreadProcessId.Call(hwnd, uintptr(unsafe.Pointer(&pid)))
+	return title, getProcessName(pid), pid
+}
+
 func (b *Bundle) handleDesktopListWindows(_ context.Context, args map[string]any) (*mcp.ToolResult, error) {
 	filter := strings.ToLower(strings.TrimSpace(strArg(args, "filter", "")))
+	fgHWND, _, _ := procGetForegroundWindow.Call()
+	fgTitle, fgProc, fgPID := getWindowTitleAndProc(fgHWND)
+
 	type winInfo struct {
-		HWND    uintptr `json:"hwnd"`
-		Title   string  `json:"title"`
-		Process string  `json:"process"`
-		PID     uint32  `json:"pid"`
-		X       int32   `json:"x"`
-		Y       int32   `json:"y"`
-		Width   int32   `json:"width"`
-		Height  int32   `json:"height"`
+		HWND         uintptr `json:"hwnd"`
+		Title        string  `json:"title"`
+		Process      string  `json:"process"`
+		PID          uint32  `json:"pid"`
+		X            int32   `json:"x"`
+		Y            int32   `json:"y"`
+		Width        int32   `json:"width"`
+		Height       int32   `json:"height"`
+		IsForeground bool    `json:"is_foreground"`
+		IsMinimized  bool    `json:"is_minimized"`
+		ZOrder       int     `json:"z_order"`
 	}
-	var wins []winInfo
+	wins := make([]winInfo, 0)
+	zOrder := 0
 	cb := syscall.NewCallback(func(hwnd uintptr, _ uintptr) uintptr {
 		vis, _, _ := procIsWindowVisible.Call(hwnd)
 		if vis == 0 {
@@ -286,26 +318,41 @@ func (b *Bundle) handleDesktopListWindows(_ context.Context, args map[string]any
 		if w <= 0 || h <= 0 {
 			return 1
 		}
+		curZ := zOrder
+		zOrder++
 		var pid uint32
 		_, _, _ = procGetWindowThreadProcessId.Call(hwnd, uintptr(unsafe.Pointer(&pid)))
 		procName := getProcessName(pid)
 		if filter != "" && !strings.Contains(strings.ToLower(title), filter) && !strings.Contains(strings.ToLower(procName), filter) {
 			return 1
 		}
+		iconic, _, _ := procIsIconic.Call(hwnd)
 		wins = append(wins, winInfo{
-			HWND:    hwnd,
-			Title:   title,
-			Process: procName,
-			PID:     pid,
-			X:       rc.Left,
-			Y:       rc.Top,
-			Width:   w,
-			Height:  h,
+			HWND:         hwnd,
+			Title:        title,
+			Process:      procName,
+			PID:          pid,
+			X:            rc.Left,
+			Y:            rc.Top,
+			Width:        w,
+			Height:       h,
+			IsForeground: hwnd == fgHWND,
+			IsMinimized:  iconic != 0,
+			ZOrder:       curZ,
 		})
 		return 1
 	})
 	_, _, _ = procEnumWindows.Call(cb, 0)
-	return mcp.JSONResult(map[string]any{"count": len(wins), "windows": wins}), nil
+	return mcp.JSONResult(map[string]any{
+		"count": len(wins),
+		"foreground": map[string]any{
+			"hwnd":    fgHWND,
+			"title":   fgTitle,
+			"process": fgProc,
+			"pid":     fgPID,
+		},
+		"windows": wins,
+	}), nil
 }
 
 func captureScreenRGBA(x, y, w, h int) (*image.RGBA, int, int, int, int, error) {
@@ -577,10 +624,15 @@ func (b *Bundle) handleDesktopScreenshot(ctx context.Context, args map[string]an
 	}
 
 	if includeOCR {
-		if ocrLines, _, _, oErr := b.runDesktopOCR(ctx, ""); oErr == nil {
-			if len(ocrLines) > 60 {
-				ocrLines = ocrLines[:60]
+		ocrScope := "full_screen"
+		if x != 0 || y != 0 || w > 0 || h > 0 {
+			ocrScope = "region"
+		}
+		if ocrLines, _, _, oErr := b.runDesktopOCR(ctx, "", x, y, cw, ch); oErr == nil {
+			if len(ocrLines) > 80 {
+				ocrLines = ocrLines[:80]
 			}
+			payload["ocr_scope"] = ocrScope
 			payload["ocr_count"] = len(ocrLines)
 			payload["ocr_lines"] = ocrLines
 		}
@@ -604,13 +656,13 @@ func (b *Bundle) handleDesktopScreenshot(ctx context.Context, args map[string]an
 	}, nil
 }
 
-func (b *Bundle) runDesktopOCR(ctx context.Context, query string) ([]desktopOCRLine, int, int, error) {
-	// OCR runs on full-res ungridded capture for maximum accuracy
-	pngBytes, w, h, _, _, err := captureScreenPNG(0, 0, 0, 0, false, 0)
+func (b *Bundle) runDesktopOCR(ctx context.Context, query string, cropX, cropY, cropW, cropH int) ([]desktopOCRLine, int, int, error) {
+	// OCR runs on native-res ungridded capture (strictly cropped when region is provided) for maximum accuracy & speed
+	pngBytes, w, h, _, _, err := captureScreenPNG(cropX, cropY, cropW, cropH, false, 0)
 	if err != nil {
 		return nil, 0, 0, err
 	}
-	tmpPNG := filepath.Join(b.cfgMgr.DataDir(), fmt.Sprintf("ocr-%d.png", time.Now().UnixNano()))
+	tmpPNG := filepath.Join(b.cfgMgr.DataDir(), fmt.Sprintf("ocr-%d-%d.png", time.Now().UnixNano(), nextUniqueSeq()))
 	if err := writeFileDirect(tmpPNG, pngBytes); err != nil {
 		return nil, 0, 0, err
 	}
@@ -673,6 +725,13 @@ if ($items.Count -eq 0) { '[]' } else { ConvertTo-Json -InputObject @($items) -C
 		}
 	}
 
+	if cropX != 0 || cropY != 0 {
+		for i := range lines {
+			lines[i].CX += cropX
+			lines[i].CY += cropY
+		}
+	}
+
 	q := strings.ToLower(strings.TrimSpace(query))
 	qCompact := strings.ReplaceAll(q, " ", "")
 	if q != "" {
@@ -694,16 +753,26 @@ if ($items.Count -eq 0) { '[]' } else { ConvertTo-Json -InputObject @($items) -C
 
 func (b *Bundle) handleDesktopOCR(ctx context.Context, args map[string]any) (*mcp.ToolResult, error) {
 	query := strArg(args, "query", "")
-	lines, w, h, err := b.runDesktopOCR(ctx, query)
+	x := intArg(args, "x", 0)
+	y := intArg(args, "y", 0)
+	w := intArg(args, "width", 0)
+	h := intArg(args, "height", 0)
+	lines, cw, ch, err := b.runDesktopOCR(ctx, query, x, y, w, h)
 	if err != nil {
 		return nil, err
 	}
+	scope := "full_screen"
+	if x != 0 || y != 0 || w > 0 || h > 0 {
+		scope = "region"
+	}
 	return mcp.JSONResult(map[string]any{
-		"ok":     true,
-		"width":  w,
-		"height": h,
-		"count":  len(lines),
-		"lines":  lines,
+		"ok":        true,
+		"ocr_scope": scope,
+		"origin":    [2]int{x, y},
+		"width":     cw,
+		"height":    ch,
+		"count":     len(lines),
+		"lines":     lines,
 	}), nil
 }
 
@@ -872,10 +941,53 @@ func executeSingleDesktopAction(args map[string]any) (map[string]any, error) {
 		if hwnd == 0 {
 			return nil, errors.New("hwnd is required")
 		}
-		_, _, _ = procShowWindow.Call(hwnd, 9) // SW_RESTORE
+		if iconic, _, _ := procIsIconic.Call(hwnd); iconic != 0 {
+			_, _, _ = procShowWindow.Call(hwnd, 9) // SW_RESTORE only if minimized
+		}
+		fgBefore, _, _ := procGetForegroundWindow.Call()
+		curTid, _, _ := procGetCurrentThreadId.Call()
+		var fgPid, targetPid uint32
+		fgTid, _, _ := procGetWindowThreadProcessId.Call(fgBefore, uintptr(unsafe.Pointer(&fgPid)))
+		targetTid, _, _ := procGetWindowThreadProcessId.Call(hwnd, uintptr(unsafe.Pointer(&targetPid)))
+
+		attachedFG := false
+		if fgTid != 0 && fgTid != curTid {
+			if r, _, _ := procAttachThreadInput.Call(curTid, fgTid, 1); r != 0 {
+				attachedFG = true
+			}
+		}
+		attachedTarget := false
+		if targetTid != 0 && targetTid != curTid && targetTid != fgTid {
+			if r, _, _ := procAttachThreadInput.Call(curTid, targetTid, 1); r != 0 {
+				attachedTarget = true
+			}
+		}
+		_, _, _ = procBringWindowToTop.Call(hwnd)
 		_, _, _ = procSetForegroundWindow.Call(hwnd)
-		time.Sleep(60 * time.Millisecond)
-		return map[string]any{"ok": true, "action": "focus_window", "hwnd": hwnd}, nil
+		if attachedTarget {
+			_, _, _ = procAttachThreadInput.Call(curTid, targetTid, 0)
+		}
+		if attachedFG {
+			_, _, _ = procAttachThreadInput.Call(curTid, fgTid, 0)
+		}
+		time.Sleep(80 * time.Millisecond)
+
+		fgAfter, _, _ := procGetForegroundWindow.Call()
+		focused := fgAfter == hwnd
+		fgTitle, fgProc, _ := getWindowTitleAndProc(fgAfter)
+		res := map[string]any{
+			"ok":                 focused,
+			"focused":            focused,
+			"action":             "focus_window",
+			"hwnd":               hwnd,
+			"foreground_hwnd":    fgAfter,
+			"foreground_title":   fgTitle,
+			"foreground_process": fgProc,
+		}
+		if !focused {
+			res["warning"] = fmt.Sprintf("Failed to acquire foreground focus (still owned by %q / %s, hwnd=%d — possibly a fullscreen/elevated window)", fgTitle, fgProc, fgAfter)
+		}
+		return res, nil
 
 	default:
 		return nil, fmt.Errorf("unknown desktop_input action: %s", action)
@@ -892,7 +1004,11 @@ func (b *Bundle) handleDesktopInput(_ context.Context, args map[string]any) (*mc
 		if len(rawSteps) > 20 {
 			return nil, errors.New("maximum 20 steps per desktop_input macro")
 		}
+		abortOnFocusFail := boolArg(args, "abort_on_focus_fail", true)
 		results := make([]map[string]any, 0, len(rawSteps))
+		aborted := false
+		failedStep := 0
+		var abortReason string
 		for i, item := range rawSteps {
 			m, ok := item.(map[string]any)
 			if !ok {
@@ -903,8 +1019,24 @@ func (b *Bundle) handleDesktopInput(_ context.Context, args map[string]any) (*mc
 				return nil, fmt.Errorf("step[%d] failed: %w", i, err)
 			}
 			results = append(results, res)
+			if abortOnFocusFail && res["action"] == "focus_window" && res["focused"] == false {
+				aborted = true
+				failedStep = i + 1
+				abortReason = fmt.Sprint(res["warning"])
+				break
+			}
 		}
-		summary = map[string]any{"ok": true, "stepsExecuted": len(results), "results": results}
+		summary = map[string]any{
+			"ok":            !aborted,
+			"aborted":       aborted,
+			"stepsExecuted": len(results),
+			"stepsPlanned":  len(rawSteps),
+			"results":       results,
+		}
+		if aborted {
+			summary.(map[string]any)["failed_step"] = failedStep
+			summary.(map[string]any)["reason"] = abortReason
+		}
 	} else {
 		res, err := executeSingleDesktopAction(args)
 		if err != nil {

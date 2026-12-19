@@ -12,6 +12,7 @@ import (
 	"sort"
 	"strings"
 	"sync"
+	"sync/atomic"
 	"time"
 
 	"gemini-mcp-hub/internal/config"
@@ -22,6 +23,7 @@ type Guard struct {
 	checkpointDir string
 	trashDir      string
 	mu            sync.Mutex
+	cpSeq         atomic.Uint64
 }
 
 type Checkpoint struct {
@@ -189,7 +191,8 @@ func (g *Guard) CreateCheckpoint(targetPath, action string) (*Checkpoint, error)
 	defer g.mu.Unlock()
 
 	now := time.Now()
-	id := fmt.Sprintf("cp-%s-%04d", now.Format("20060102-150405"), now.Nanosecond()%10000)
+	seq := g.cpSeq.Add(1) % 10000
+	id := fmt.Sprintf("cp-%s-%03d-%04d", now.Format("20060102-150405"), now.Nanosecond()/1e6, seq)
 	cp := &Checkpoint{
 		ID:        id,
 		Timestamp: now.Format(time.RFC3339),

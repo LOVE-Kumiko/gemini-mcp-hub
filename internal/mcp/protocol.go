@@ -23,7 +23,7 @@ import (
 
 const (
 	ServerName    = "Gemini MCP Hub"
-	ServerVersion = "1.3.0"
+	ServerVersion = "1.4.0"
 	ProtocolVer   = "2025-03-26"
 )
 
@@ -106,6 +106,8 @@ type Server struct {
 	reqSeq       atomic.Int64
 	healthExtras func() map[string]any
 	mediaHandler http.Handler
+	stopCh       chan struct{}
+	closeOnce    sync.Once
 }
 
 func NewServer(cfgMgr *config.Manager, log *logger.Logger, guard *security.Guard) *Server {
@@ -117,22 +119,35 @@ func NewServer(cfgMgr *config.Manager, log *logger.Logger, guard *security.Guard
 		tools:     make(map[string]*ToolDef),
 		sessions:  make(map[string]time.Time),
 		metrics:   make(map[string]*rawMetric),
+		stopCh:    make(chan struct{}),
 	}
 	go func() {
 		t := time.NewTicker(30 * time.Minute)
 		defer t.Stop()
-		for range t.C {
-			cutoff := time.Now().Add(-24 * time.Hour)
-			s.mu.Lock()
-			for id, ts := range s.sessions {
-				if ts.Before(cutoff) {
-					delete(s.sessions, id)
+		for {
+			select {
+			case <-s.stopCh:
+				return
+			case <-t.C:
+				cutoff := time.Now().Add(-24 * time.Hour)
+				s.mu.Lock()
+				for id, ts := range s.sessions {
+					if ts.Before(cutoff) {
+						delete(s.sessions, id)
+					}
 				}
+				s.mu.Unlock()
 			}
-			s.mu.Unlock()
 		}
 	}()
 	return s
+}
+
+// Close stops background housekeeping goroutines cleanly.
+func (s *Server) Close() {
+	s.closeOnce.Do(func() {
+		close(s.stopCh)
+	})
 }
 
 func (s *Server) SetHealthExtras(fn func() map[string]any) {
@@ -531,9 +546,10 @@ func (s *Server) executeTool(ctx context.Context, reqID, name string, args map[s
 	for i := range out.Content {
 		if out.Content[i].Type == "text" {
 			txt := s.guard.RedactOutput(out.Content[i].Text)
-			if len(txt) > maxChars {
+			runes := []rune(txt)
+			if len(runes) > maxChars {
 				half := maxChars / 2
-				txt = txt[:half] + fmt.Sprintf("\n\n... [truncated %d chars] ...\n\n", len(txt)-maxChars) + txt[len(txt)-half:]
+				txt = string(runes[:half]) + fmt.Sprintf("\n\n... [truncated %d chars] ...\n\n", len(runes)-maxChars) + string(runes[len(runes)-half:])
 			}
 			out.Content[i].Text = txt
 		}
