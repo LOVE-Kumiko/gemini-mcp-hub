@@ -124,8 +124,12 @@ func TestProjectsStoreAndWorkspaceSync(t *testing.T) {
 	if _, err := guard.ResolvePath(filepath.Join(projA, "go.mod"), false); err != nil {
 		t.Fatalf("expected read in projA to be allowed: %v", err)
 	}
-	if got, err := guard.ResolvePath("main.go", true); err != nil || !strings.EqualFold(filepath.Dir(got), projB) {
-		t.Fatalf("expected relative write to resolve into projB=%s, got=%s err=%v", projB, got, err)
+	wantProjB := projB
+	if resB, err := filepath.EvalSymlinks(projB); err == nil {
+		wantProjB = resB
+	}
+	if got, err := guard.ResolvePath("main.go", true); err != nil || !strings.EqualFold(filepath.Dir(got), wantProjB) {
+		t.Fatalf("expected relative write to resolve into projB=%s, got=%s err=%v", wantProjB, got, err)
 	}
 	if _, err := guard.ResolvePath(filepath.Join(projA, "wrong.go"), true); err == nil || !strings.Contains(err.Error(), "Active Project Workspace Lock") {
 		t.Fatalf("expected write outside active projB to be blocked by Active Project Workspace Lock, got err=%v", err)

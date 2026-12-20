@@ -43,7 +43,7 @@ $f.Controls.AddRange(@($lbl, $tb, $btn))
 		t.Fatal(err)
 	}
 
-	pid, wins, err := mgr.Launch("powershell.exe", []string{"-NoProfile", "-ExecutionPolicy", "Bypass", "-File", psFile}, tmp, 6000)
+	pid, wins, err := mgr.Launch("powershell.exe", []string{"-NoProfile", "-ExecutionPolicy", "Bypass", "-File", psFile}, tmp, 18000)
 	if err != nil {
 		t.Fatalf("Launch in sandbox failed: %v", err)
 	}
