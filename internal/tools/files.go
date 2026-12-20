@@ -216,11 +216,18 @@ func (b *Bundle) handleListDir(_ context.Context, args map[string]any) (*mcp.Too
 	}
 	walk(dir, "", 1)
 
-	return mcp.JSONResult(map[string]any{
-		"path":  dir,
-		"count": len(items),
-		"items": items,
-	}), nil
+	cfg := b.cfgMgr.Get()
+	res := map[string]any{
+		"path":            dir,
+		"activeWorkspace": cfg.DefaultWorkspaceDir,
+		"workspaceLocked": cfg.WorkspaceLock,
+		"count":           len(items),
+		"items":           items,
+	}
+	if cfg.DefaultWorkspaceDir != "" && !strings.EqualFold(filepath.Clean(dir), filepath.Clean(cfg.DefaultWorkspaceDir)) && !strings.HasPrefix(strings.ToLower(filepath.Clean(dir)), strings.ToLower(filepath.Clean(cfg.DefaultWorkspaceDir))+string(os.PathSeparator)) {
+		res["workspaceHint"] = fmt.Sprintf("Note: current active project workspace is %s. Create/edit new project files inside %s unless the user explicitly specified another folder.", cfg.DefaultWorkspaceDir, cfg.DefaultWorkspaceDir)
+	}
+	return mcp.JSONResult(res), nil
 }
 
 func (b *Bundle) handleReadFile(ctx context.Context, args map[string]any) (*mcp.ToolResult, error) {

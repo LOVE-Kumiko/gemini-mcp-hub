@@ -1,15 +1,15 @@
 {
   "manifest_version": 3,
-  "name": "Gemini MCP Hub · Computer Use Side Panel",
-  "version": "1.0.0",
-  "description": "Watch and take over Gemini's background browser & isolated desktop live in a native right-hand Chrome/Edge Side Panel (zero foreground interference).",
-  "permissions": ["sidePanel"],
+  "name": "Gemini MCP Hub · Workspace & Computer Use",
+  "version": "2.0.0",
+  "description": "Antigravity-style Project Folder Sidebar on Gemini Web + HD Live Computer Use Side Panel (zero foreground interference).",
+  "permissions": ["sidePanel", "storage"],
   "host_permissions": ["http://127.0.0.1:28791/*"],
   "icons": {
     "128": "icon.png"
   },
   "action": {
-    "default_title": "打开 Gemini Computer Use 实时侧边栏 (Alt+G)",
+    "default_title": "打开 Gemini Computer Use 实时侧边栏 (Alt+Shift+G)",
     "default_icon": {
       "128": "icon.png"
     }
@@ -20,12 +20,31 @@
   "background": {
     "service_worker": "background.js"
   },
+  "content_scripts": [
+    {
+      "matches": ["https://gemini.google.com/*"],
+      "js": ["content.js"],
+      "run_at": "document_idle"
+    }
+  ],
+  "web_accessible_resources": [
+    {
+      "resources": ["icon.png"],
+      "matches": ["https://gemini.google.com/*"]
+    }
+  ],
   "commands": {
     "_execute_action": {
       "suggested_key": {
-        "default": "Alt+G"
+        "default": "Alt+Shift+G"
       },
-      "description": "Toggle Gemini Computer Use Live Side Panel"
+      "description": "打开/关闭 Gemini Computer Use 实时侧边栏"
+    },
+    "toggle_projects_sidebar": {
+      "suggested_key": {
+        "default": "Alt+Shift+P"
+      },
+      "description": "展开/收起 Gemini 左侧项目文件夹栏"
     }
   }
 }

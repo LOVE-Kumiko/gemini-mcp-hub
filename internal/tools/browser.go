@@ -27,9 +27,10 @@ func (b *Bundle) registerBrowserTools(s *mcp.Server) {
 		Name:        "browser_control",
 		Description: "Zero-Interference Browser Computer Use via Chrome DevTools Protocol (defaults to invisible background headless mode so it NEVER steals focus or pops windows on the user's screen; also supports mode='sandbox' to run FULL GPU Chrome strictly inside the hidden WinSta0\\GeminiSandbox desktop!). Supports Set-of-Mark 'annotate' -> click_id/type_id/select_id, 20-step 'steps' batch macros, Retina 'set_viewport' (width/height/dpr), automatic JS error capture + 'dom_audit', 'screenshot(save_path=...)' auto-publishing preview_url + visual_audit + dom_audit, and clean 'close'.",
 		InputSchema: schemaObj(map[string]any{
-			"action":           schemaStr("One of: list_tabs, new_tab, navigate, back, set_viewport, annotate, click_id, type_id, select_id, click_selector, type_selector, select_selector, scroll, get_text, eval_js, dom_audit, screenshot, steps, close"),
+			"action":           schemaStr("One of: list_tabs, new_tab, close_tab, navigate, back, set_viewport, annotate, click_id, type_id, select_id, click_selector, type_selector, select_selector, scroll, get_text, eval_js, dom_audit, screenshot, steps, close"),
 			"mode":             schemaStr("Browser isolation mode when auto-launching: 'headless' (default, completely invisible), 'sandbox' (full GPU Chrome inside hidden WinSta0\\GeminiSandbox desktop, watchable in Dashboard), or 'visible' (only if user explicitly asks to see a window on main desktop)"),
 			"url":              schemaStr("Target URL (for navigate / new_tab)"),
+			"target_id":        schemaStr("Optional stable CDP tab ID from list_tabs / new_tab (use this when running multiple background browser tasks in parallel so each task stays pinned to its own tab)"),
 			"element_id":       schemaInt("Numeric badge ID returned by 'annotate' (for click_id / type_id / select_id)"),
 			"selector":         schemaStr("CSS selector (for click_selector / type_selector / select_selector)"),
 			"text":             schemaStr("Text to type (for type_id / type_selector) or option label text (for select_id / select_selector)"),
@@ -837,7 +838,10 @@ func (b *Bundle) handleBrowserControl(ctx context.Context, args map[string]any) 
 		return mcp.JSONResult(map[string]any{"count": len(tabs), "tabs": tabs}), nil
 	}
 	if action == "new_tab" {
-		targetURL := strArg(args, "url", "about:blank")
+		targetURL := strings.ReplaceAll(strings.TrimSpace(strArg(args, "url", "about:blank")), " ", "%20")
+		if targetURL == "" {
+			targetURL = "about:blank"
+		}
 		base := strings.TrimRight(b.cfgMgr.Get().ChromeDebugURL, "/")
 		req, _ := http.NewRequestWithContext(ctx, http.MethodPut, base+"/json/new?"+targetURL, nil)
 		resp, err := (&http.Client{Timeout: 5 * time.Second}).Do(req)
@@ -847,15 +851,38 @@ func (b *Bundle) handleBrowserControl(ctx context.Context, args map[string]any) 
 		defer resp.Body.Close()
 		var created cdpTarget
 		_ = json.NewDecoder(resp.Body).Decode(&created)
-		return mcp.JSONResult(map[string]any{"ok": true, "tab": created}), nil
+		return mcp.JSONResult(map[string]any{"ok": true, "target_id": created.ID, "tab": created}), nil
 	}
 
 	if len(tabs) == 0 {
 		return nil, errors.New("no open browser page tabs found")
 	}
 	idx := intArg(args, "tab_index", 0)
+	if wantID := strings.TrimSpace(strArg(args, "target_id", "")); wantID != "" {
+		found := -1
+		for i, t := range tabs {
+			if t.ID == wantID {
+				found = i
+				break
+			}
+		}
+		if found < 0 {
+			return nil, fmt.Errorf("browser tab target_id %q not found (call list_tabs or new_tab)", wantID)
+		}
+		idx = found
+	}
 	if idx < 0 || idx >= len(tabs) {
 		idx = 0
+	}
+	if action == "close_tab" {
+		base := strings.TrimRight(b.cfgMgr.Get().ChromeDebugURL, "/")
+		req, _ := http.NewRequestWithContext(ctx, http.MethodGet, base+"/json/close/"+tabs[idx].ID, nil)
+		resp, err := (&http.Client{Timeout: 4 * time.Second}).Do(req)
+		if err != nil {
+			return nil, err
+		}
+		resp.Body.Close()
+		return mcp.JSONResult(map[string]any{"ok": true, "action": "close_tab", "closed_target_id": tabs[idx].ID, "title": tabs[idx].Title}), nil
 	}
 	sess, err := openCDPSession(ctx, tabs[idx].WebSocketDebuggerURL)
 	if err != nil {
@@ -890,7 +917,7 @@ func (b *Bundle) handleBrowserControl(ctx context.Context, args map[string]any) 
 				lastShot = shot
 			}
 		}
-		bJSON, _ := json.MarshalIndent(map[string]any{"ok": true, "completed_steps": len(stepResults), "results": stepResults}, "", "  ")
+		bJSON, _ := json.MarshalIndent(map[string]any{"ok": true, "target_id": tabs[idx].ID, "completed_steps": len(stepResults), "results": stepResults}, "", "  ")
 		items := []mcp.ContentItem{{Type: "text", Text: string(bJSON)}}
 		if lastShot != "" {
 			items = append(items, mcp.ContentItem{Type: "image", Data: lastShot, MimeType: "image/png"})

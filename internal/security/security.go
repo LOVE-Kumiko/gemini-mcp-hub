@@ -154,6 +154,15 @@ func (g *Guard) ResolvePath(raw string, requireWrite bool) (string, error) {
 	if !allowed {
 		return "", fmt.Errorf("path %q is outside allowedRoots (%v)", resolved, cfg.AllowedRoots)
 	}
+	if requireWrite && cfg.WorkspaceLock && strings.TrimSpace(cfg.DefaultWorkspaceDir) != "" {
+		wsAbs, err := filepath.Abs(filepath.Clean(cfg.DefaultWorkspaceDir))
+		if err == nil {
+			wsRes := resolveNearestSymlink(wsAbs)
+			if !isWithinDir(resolved, wsRes) {
+				return "", fmt.Errorf("write blocked by Active Project Workspace Lock: active workspace is %q, but requested path is %q. Create/edit files inside %q (or pass a relative path such as \"main.go\" which automatically resolves into the active workspace). If the user explicitly asked for a different folder, ask them to switch projects or turn off workspace lock in the sidebar.", wsAbs, resolved, wsAbs)
+			}
+		}
+	}
 	return resolved, nil
 }
 

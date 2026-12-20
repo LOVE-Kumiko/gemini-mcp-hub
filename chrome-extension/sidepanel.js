@@ -1,10 +1,8 @@
 const LIVE_URL = "http://127.0.0.1:28791/live";
 const STATE_URL = "http://127.0.0.1:28791/api/live/state";
-
 const frame = document.getElementById("liveFrame");
 const offline = document.getElementById("offlineBox");
 const retryBtn = document.getElementById("retryBtn");
-
 let connected = false;
 
 async function checkHub() {

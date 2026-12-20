@@ -121,6 +121,8 @@ func main() {
 
 	adminAddr := fmt.Sprintf("127.0.0.1:%d", cfg.AdminPort)
 	adminSrv := admin.New(cfgMgr, log, guard, mcpSrv, tun, mediaStore, sandboxMgr)
+	adminSrv.SetTaskProvider(bundle)
+	adminSrv.SetWorkflowUIProvider(bundle)
 	adminLn, err := net.Listen("tcp", adminAddr)
 	if err != nil {
 		log.Warn("boot", "Failed to bind Admin UI port (continuing without Admin UI)", map[string]any{"addr": adminAddr, "error": err.Error()})

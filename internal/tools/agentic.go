@@ -313,6 +313,7 @@ func (b *Bundle) handleLocalMemory(_ context.Context, args map[string]any) (*mcp
 	topic := sanitizeTopic(strArg(args, "topic", "global"))
 	memFile := filepath.Join(b.memoryDir(), topic+".md")
 
+	cfg := b.cfgMgr.Get()
 	switch action {
 	case "list":
 		entries, err := os.ReadDir(b.memoryDir())
@@ -325,11 +326,22 @@ func (b *Bundle) handleLocalMemory(_ context.Context, args map[string]any) (*mcp
 				topics = append(topics, strings.TrimSuffix(e.Name(), ".md"))
 			}
 		}
-		return mcp.JSONResult(map[string]any{"topics": topics}), nil
+		return mcp.JSONResult(map[string]any{
+			"activeWorkspace": cfg.DefaultWorkspaceDir,
+			"workspaceLocked": cfg.WorkspaceLock,
+			"topics":          topics,
+		}), nil
 
 	case "read":
 		content := b.readMemoryFile(topic)
-		return mcp.JSONResult(map[string]any{"topic": topic, "exists": content != "", "content": content}), nil
+		return mcp.JSONResult(map[string]any{
+			"activeWorkspace": cfg.DefaultWorkspaceDir,
+			"workspaceLocked": cfg.WorkspaceLock,
+			"workspaceNotice": "Paths mentioned inside memory notes are historical records only. ALWAYS use activeWorkspace as the current project directory unless the user explicitly asks for another path.",
+			"topic":           topic,
+			"exists":          content != "",
+			"content":         content,
+		}), nil
 
 	case "append":
 		if b.cfgMgr.Get().ReadOnlyMode {

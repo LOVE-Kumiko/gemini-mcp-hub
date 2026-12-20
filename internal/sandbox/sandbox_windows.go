@@ -682,10 +682,14 @@ func CaptureWindowRGBA(hwnd uintptr) (*image.RGBA, rect, error) {
 	return img, rc, nil
 }
 
+func DownscaleRGBA(src *image.RGBA, maxW int) *image.RGBA {
+	return downscaleRGBA(src, maxW)
+}
+
 func downscaleRGBA(src *image.RGBA, maxW int) *image.RGBA {
 	sb := src.Bounds()
 	sw, sh := sb.Dx(), sb.Dy()
-	if maxW <= 0 || sw <= maxW {
+	if maxW <= 0 || sw <= maxW || sw <= 1 || sh <= 1 {
 		return src
 	}
 	dw := maxW
@@ -693,22 +697,71 @@ func downscaleRGBA(src *image.RGBA, maxW int) *image.RGBA {
 	if dh < 1 {
 		dh = 1
 	}
+	// Area-averaged box/bilinear filter preserves crisp thin strokes on Chinese & UI fonts.
 	dst := image.NewRGBA(image.Rect(0, 0, dw, dh))
+	scaleX := float64(sw) / float64(dw)
+	scaleY := float64(sh) / float64(dh)
 	for y := 0; y < dh; y++ {
-		sy := (y * sh) / dh
-		srcRow := sy * src.Stride
+		sy0 := int(float64(y) * scaleY)
+		sy1 := int(float64(y+1) * scaleY)
+		if sy1 <= sy0 {
+			sy1 = sy0 + 1
+		}
+		if sy1 > sh {
+			sy1 = sh
+		}
 		dstRow := y * dst.Stride
 		for x := 0; x < dw; x++ {
-			sx := (x * sw) / dw
-			si := srcRow + sx*4
+			sx0 := int(float64(x) * scaleX)
+			sx1 := int(float64(x+1) * scaleX)
+			if sx1 <= sx0 {
+				sx1 = sx0 + 1
+			}
+			if sx1 > sw {
+				sx1 = sw
+			}
+			var rSum, gSum, bSum, cnt uint32
+			for sy := sy0; sy < sy1; sy++ {
+				rowOff := sy * src.Stride
+				for sx := sx0; sx < sx1; sx++ {
+					si := rowOff + sx*4
+					rSum += uint32(src.Pix[si])
+					gSum += uint32(src.Pix[si+1])
+					bSum += uint32(src.Pix[si+2])
+					cnt++
+				}
+			}
 			di := dstRow + x*4
-			dst.Pix[di] = src.Pix[si]
-			dst.Pix[di+1] = src.Pix[si+1]
-			dst.Pix[di+2] = src.Pix[si+2]
+			if cnt > 0 {
+				dst.Pix[di] = uint8(rSum / cnt)
+				dst.Pix[di+1] = uint8(gSum / cnt)
+				dst.Pix[di+2] = uint8(bSum / cnt)
+			}
 			dst.Pix[di+3] = 255
 		}
 	}
 	return dst
+}
+
+func fastFrameHash(img *image.RGBA) uint64 {
+	if img == nil {
+		return 0
+	}
+	b := img.Bounds()
+	var h uint64 = 14695981039346656037
+	mix := func(v uint64) {
+		h ^= v
+		h *= 1099511628211
+	}
+	mix(uint64(b.Dx()))
+	mix(uint64(b.Dy()))
+	pix := img.Pix
+	// Stride ~61 pixels (~244 bytes) gives <0.15ms hash over 1080p while catching small cursor/text edits.
+	const step = 244
+	for i := 0; i+3 < len(pix); i += step {
+		mix(uint64(pix[i]) | (uint64(pix[i+1]) << 8) | (uint64(pix[i+2]) << 16))
+	}
+	return h
 }
 
 func drawSubtleWallpaper(canvas *image.RGBA) {
@@ -737,7 +790,9 @@ func drawSubtleWallpaper(canvas *image.RGBA) {
 	}
 }
 
-func (m *Manager) CaptureCanvas(targetHWND uintptr, withGrid bool, maxWidth int) ([]byte, int, int, error) {
+// CaptureCanvasRGBA captures either a single sandbox window (at native pixel resolution)
+// or the composited virtual desktop canvas directly as *image.RGBA plus a fast pixel hash.
+func (m *Manager) CaptureCanvasRGBA(targetHWND uintptr) (*image.RGBA, int, int, uint64, error) {
 	var outImg *image.RGBA
 	var origW, origH int
 
@@ -807,6 +862,14 @@ func (m *Manager) CaptureCanvas(targetHWND uintptr, withGrid bool, maxWidth int)
 		origW, origH = cw, ch
 		return nil
 	})
+	if err != nil {
+		return nil, 0, 0, 0, err
+	}
+	return outImg, origW, origH, fastFrameHash(outImg), nil
+}
+
+func (m *Manager) CaptureCanvas(targetHWND uintptr, withGrid bool, maxWidth int) ([]byte, int, int, error) {
+	outImg, origW, origH, _, err := m.CaptureCanvasRGBA(targetHWND)
 	if err != nil {
 		return nil, 0, 0, err
 	}
@@ -980,27 +1043,53 @@ func (m *Manager) Interact(hwnd uintptr, action string, params map[string]any) (
 
 	var result map[string]any
 	err := m.doOnDesktop(func() error {
-		// Auto-resolve topmost sandbox window if hwnd is omitted
+		x := int32(toInt(params, "x", -1))
+		y := int32(toInt(params, "y", -1))
+		relative, _ := params["relative"].(bool)
+
+		// Auto-resolve sandbox window: if clicking canvas coordinates with hwnd==0, pick topmost window under (x,y)
 		root := hwnd
 		if root == 0 {
+			var fallback uintptr
 			cb := syscall.NewCallback(func(h uintptr, _ uintptr) uintptr {
 				if v, _, _ := procIsWindowVisible.Call(h); v != 0 && strings.TrimSpace(getWindowText(h)) != "" {
-					root = h
-					return 0
+					if fallback == 0 {
+						fallback = h
+					}
+					if x >= 0 && y >= 0 {
+						var rc rect
+						_, _, _ = procGetWindowRect.Call(h, uintptr(unsafe.Pointer(&rc)))
+						if x >= rc.Left && x < rc.Right && y >= rc.Top && y < rc.Bottom {
+							root = h
+							return 0
+						}
+					} else {
+						root = h
+						return 0
+					}
 				}
 				return 1
 			})
 			_, _, _ = procEnumDesktopWindows.Call(m.hDesk, cb, 0)
+			if root == 0 {
+				root = fallback
+			}
 		}
 		if root == 0 {
 			return errors.New("no visible window found inside sandbox desktop")
 		}
 
+		// When viewing a single window 1:1 (hwnd != 0 && relative == true), translate window-local coords to desktop coords
+		if hwnd != 0 && relative && x >= 0 && y >= 0 {
+			var wrc rect
+			_, _, _ = procGetWindowRect.Call(root, uintptr(unsafe.Pointer(&wrc)))
+			x += wrc.Left
+			y += wrc.Top
+		}
+
 		child := uintptr(toInt(params, "child_hwnd", 0))
 		ctrlText := toStr(params, "control_text")
 		ctrlRole := toStr(params, "control_role")
-		x := int32(toInt(params, "x", -1))
-		y := int32(toInt(params, "y", -1))
 
 		resolveTarget := func(defaultRole string) (uintptr, int32, int32) {
 			if child != 0 {
@@ -1052,10 +1141,103 @@ func (m *Manager) Interact(hwnd uintptr, action string, params map[string]any) (
 				lp := makeLParam(cx, cy)
 				_, _, _ = procPostMessageW.Call(target, 0x0200, 0, lp)      // WM_MOUSEMOVE
 				_, _, _ = procPostMessageW.Call(target, 0x0201, 0x0001, lp) // WM_LBUTTONDOWN
-				time.Sleep(30 * time.Millisecond)
+				time.Sleep(20 * time.Millisecond)
 				_, _, _ = procPostMessageW.Call(target, 0x0202, 0, lp) // WM_LBUTTONUP
 			}
 			result = map[string]any{"ok": true, "action": act, "hwnd": root, "child_hwnd": target, "method": method, "client_x": cx, "client_y": cy}
+
+		case "mouse_move":
+			target, cx, cy := resolveTarget("")
+			lp := makeLParam(cx, cy)
+			var wparam uintptr
+			if toStr(params, "button") == "left" {
+				wparam = 0x0001
+			}
+			_, _, _ = procPostMessageW.Call(target, 0x0200, wparam, lp)
+			result = map[string]any{"ok": true, "action": "mouse_move", "hwnd": root, "child_hwnd": target}
+
+		case "mouse_down":
+			target, cx, cy := resolveTarget("")
+			lp := makeLParam(cx, cy)
+			btn := strings.ToLower(toStr(params, "button"))
+			switch btn {
+			case "right":
+				_, _, _ = procPostMessageW.Call(target, 0x0204, 0x0002, lp) // WM_RBUTTONDOWN
+			case "middle":
+				_, _, _ = procPostMessageW.Call(target, 0x0207, 0x0010, lp) // WM_MBUTTONDOWN
+			default:
+				_, _, _ = procPostMessageW.Call(target, 0x0201, 0x0001, lp) // WM_LBUTTONDOWN
+			}
+			result = map[string]any{"ok": true, "action": "mouse_down", "hwnd": root, "child_hwnd": target}
+
+		case "mouse_up":
+			target, cx, cy := resolveTarget("")
+			lp := makeLParam(cx, cy)
+			btn := strings.ToLower(toStr(params, "button"))
+			switch btn {
+			case "right":
+				_, _, _ = procPostMessageW.Call(target, 0x0205, 0, lp) // WM_RBUTTONUP
+			case "middle":
+				_, _, _ = procPostMessageW.Call(target, 0x0208, 0, lp) // WM_MBUTTONUP
+			default:
+				_, _, _ = procPostMessageW.Call(target, 0x0202, 0, lp) // WM_LBUTTONUP
+			}
+			result = map[string]any{"ok": true, "action": "mouse_up", "hwnd": root, "child_hwnd": target}
+
+		case "double_click":
+			target, cx, cy := resolveTarget("")
+			lp := makeLParam(cx, cy)
+			_, _, _ = procPostMessageW.Call(target, 0x0203, 0x0001, lp) // WM_LBUTTONDBLCLK
+			_, _, _ = procPostMessageW.Call(target, 0x0202, 0, lp)
+			result = map[string]any{"ok": true, "action": "double_click", "hwnd": root, "child_hwnd": target}
+
+		case "right_click":
+			target, cx, cy := resolveTarget("")
+			lp := makeLParam(cx, cy)
+			_, _, _ = procPostMessageW.Call(target, 0x0204, 0x0002, lp)
+			time.Sleep(15 * time.Millisecond)
+			_, _, _ = procPostMessageW.Call(target, 0x0205, 0, lp)
+			result = map[string]any{"ok": true, "action": "right_click", "hwnd": root, "child_hwnd": target}
+
+		case "wheel":
+			target, _, _ := resolveTarget("")
+			dy := toInt(params, "delta_y", 120)
+			// Win32 WM_MOUSEWHEEL: positive wheel delta scrolls UP, browser deltaY positive scrolls DOWN
+			wheelDelta := int16(-dy)
+			if wheelDelta == 0 {
+				wheelDelta = -120
+			}
+			wparam := uintptr(uint32(uint16(wheelDelta)) << 16)
+			lp := makeLParam(x, y)
+			_, _, _ = procPostMessageW.Call(target, 0x020A, wparam, lp) // WM_MOUSEWHEEL
+			result = map[string]any{"ok": true, "action": "wheel", "hwnd": root, "child_hwnd": target, "delta_y": dy}
+
+		case "key_combo":
+			combo := strings.ToLower(strings.TrimSpace(toStr(params, "combo")))
+			target, _, _ := resolveTarget("edit")
+			switch combo {
+			case "ctrl+a":
+				_, _, _ = procSendMessageW.Call(target, 0x00B1, 0, ^uintptr(0)) // EM_SETSEL(0, -1)
+			case "ctrl+c":
+				_, _, _ = procSendMessageW.Call(target, 0x0301, 0, 0) // WM_COPY
+			case "ctrl+x":
+				_, _, _ = procSendMessageW.Call(target, 0x0300, 0, 0) // WM_CUT
+			case "ctrl+v":
+				_, _, _ = procSendMessageW.Call(target, 0x0302, 0, 0) // WM_PASTE
+			case "ctrl+z":
+				_, _, _ = procSendMessageW.Call(target, 0x0304, 0, 0) // WM_UNDO
+			case "alt+f4":
+				_, _, _ = procPostMessageW.Call(root, 0x0010, 0, 0) // WM_CLOSE
+			default:
+				parts := strings.Split(combo, "+")
+				last := parts[len(parts)-1]
+				if vk, ok := lookupSandboxVK(last); ok {
+					_, _, _ = procPostMessageW.Call(target, 0x0100, uintptr(vk), 1)
+					time.Sleep(15 * time.Millisecond)
+					_, _, _ = procPostMessageW.Call(target, 0x0101, uintptr(vk), 1)
+				}
+			}
+			result = map[string]any{"ok": true, "action": "key_combo", "hwnd": root, "child_hwnd": target, "combo": combo}
 
 		case "type_text":
 			text := toStr(params, "text")
@@ -1132,16 +1314,29 @@ func (m *Manager) KillPID(pid uint32) error {
 }
 
 func (m *Manager) CloseAll() int {
+	pidSet := make(map[uint32]struct{})
 	m.mu.Lock()
-	pids := make([]uint32, 0, len(m.procs))
 	for pid := range m.procs {
-		pids = append(pids, pid)
+		if pid != 0 {
+			pidSet[pid] = struct{}{}
+		}
 	}
 	m.procs = make(map[uint32]trackedProc)
 	m.mu.Unlock()
 
-	for _, pid := range pids {
+	// Also include PIDs of any brokered/child windows living strictly inside our isolated sandbox desktop
+	// (e.g. Windows 11 Store Notepad.exe whose shim exits and hands off to a separate PID).
+	if wins, err := m.ListWindows(""); err == nil {
+		selfPID := uint32(os.Getpid())
+		for _, w := range wins {
+			if w.PID != 0 && w.PID != selfPID {
+				pidSet[w.PID] = struct{}{}
+			}
+		}
+	}
+
+	for pid := range pidSet {
 		killTreeSilent(pid)
 	}
-	return len(pids)
+	return len(pidSet)
 }

@@ -17,8 +17,13 @@ type Config struct {
 	SecretPath          string   `json:"secretPath"`
 	RelayBaseURL        string   `json:"relayBaseUrl"`
 	RelayAdminToken     string   `json:"relayAdminToken"`
-	AllowedRoots        []string `json:"allowedRoots"`
-	DefaultWorkspaceDir string   `json:"defaultWorkspaceDir"`
+	AllowedRoots         []string `json:"allowedRoots"`
+	DefaultWorkspaceDir  string   `json:"defaultWorkspaceDir"`
+	WorkspaceLock        bool     `json:"workspaceLock"`
+	ExecutionMode        string   `json:"executionMode"`
+	AutoApproveWeb       bool     `json:"autoApproveWeb"`
+	UITheme              string   `json:"uiTheme"`
+	DisabledTools        []string `json:"disabledTools,omitempty"`
 	ReadOnlyMode         bool     `json:"readOnlyMode"`
 	DisableShell         bool     `json:"disableShell"`
 	AllowForegroundInput bool     `json:"allowForegroundInput"`
@@ -68,8 +73,12 @@ func DefaultConfig(baseDir string) *Config {
 		SecretPath:          "/mcp-" + randomHex(16),
 		RelayBaseURL:        "",
 		RelayAdminToken:     "",
-		AllowedRoots:        roots,
-		DefaultWorkspaceDir: defaultDir,
+		AllowedRoots:         roots,
+		DefaultWorkspaceDir:  defaultDir,
+		WorkspaceLock:        true,
+		ExecutionMode:        "balanced",
+		AutoApproveWeb:       false,
+		UITheme:              "windchime",
 		ReadOnlyMode:         false,
 		DisableShell:         false,
 		AllowForegroundInput: false,
@@ -156,7 +165,35 @@ func normalize(cfg *Config, baseDir string) {
 	if cfg.VisionModel == "" {
 		cfg.VisionModel = "gemini-2.5-flash"
 	}
+	switch strings.ToLower(strings.TrimSpace(cfg.ExecutionMode)) {
+	case "turbo", "balanced", "confirm":
+		cfg.ExecutionMode = strings.ToLower(strings.TrimSpace(cfg.ExecutionMode))
+	default:
+		cfg.ExecutionMode = "balanced"
+	}
+	switch strings.ToLower(strings.TrimSpace(cfg.UITheme)) {
+	case "ukiyo", "mincho", "stained", "manga", "windchime", "ramune", "station":
+		cfg.UITheme = strings.ToLower(strings.TrimSpace(cfg.UITheme))
+	default:
+		cfg.UITheme = "windchime"
+	}
 	cfg.RelayBaseURL = strings.TrimRight(strings.TrimSpace(cfg.RelayBaseURL), "/")
+	if len(cfg.DisabledTools) > 0 {
+		seen := make(map[string]struct{}, len(cfg.DisabledTools))
+		clean := make([]string, 0, len(cfg.DisabledTools))
+		for _, t := range cfg.DisabledTools {
+			t = strings.TrimSpace(t)
+			if t == "" {
+				continue
+			}
+			if _, ok := seen[t]; ok {
+				continue
+			}
+			seen[t] = struct{}{}
+			clean = append(clean, t)
+		}
+		cfg.DisabledTools = clean
+	}
 }
 
 func (m *Manager) Get() Config {
@@ -164,6 +201,7 @@ func (m *Manager) Get() Config {
 	defer m.mu.RUnlock()
 	cp := *m.cfg
 	cp.AllowedRoots = append([]string(nil), m.cfg.AllowedRoots...)
+	cp.DisabledTools = append([]string(nil), m.cfg.DisabledTools...)
 	return cp
 }
 

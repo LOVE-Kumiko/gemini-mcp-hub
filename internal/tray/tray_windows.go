@@ -202,7 +202,7 @@ func openFloatingMonitor(adminURL string) {
 	for _, bin := range candidates {
 		if bin != "" {
 			if _, err := os.Stat(bin); err == nil {
-				cmd := exec.Command(bin, "--app="+liveURL, "--window-size=490,740")
+				cmd := exec.Command(bin, "--app="+liveURL, "--window-size=1080,760")
 				_ = cmd.Start()
 				return
 			}
@@ -260,7 +260,7 @@ func (t *Tray) runLoop() {
 		UCallbackMessage: wmTrayCallback,
 		HIcon:            hIcon,
 	}
-	copyUTF16(t.nid.SzTip[:], "Gemini娘 · 星海本地中枢 (左键打开控制台)")
+	copyUTF16(t.nid.SzTip[:], "Gemini 本地星枢 (左键打开控制台)")
 	_, _, _ = procShellNotifyIconW.Call(nimAdd, uintptr(unsafe.Pointer(&t.nid)))
 	t.mu.Unlock()
 
@@ -356,11 +356,11 @@ func (t *Tray) showMenu(hwnd uintptr) {
 	}
 
 	addItem(mfString, cmdOpenLive, "打开后台监视小窗 (Computer Use 实时流)")
-	addItem(mfString, cmdOpenUI, fmt.Sprintf("打开 Gemini娘 控制台 (%s)", t.cb.AdminURL))
+	addItem(mfString, cmdOpenUI, fmt.Sprintf("打开 Gemini 本地星枢 (%s)", t.cb.AdminURL))
 	addItem(roFlags, cmdToggleRO, roLabel)
 	addItem(mfString, cmdOpenLog, "查看运行日志 (mcp-hub.log)")
 	addItem(mfSeparator, 0, "")
-	addItem(mfString, cmdQuit, "退出 Gemini娘 服务")
+	addItem(mfString, cmdQuit, "退出 Gemini 本地星枢")
 
 	var pt point
 	_, _, _ = procGetCursorPos.Call(uintptr(unsafe.Pointer(&pt)))

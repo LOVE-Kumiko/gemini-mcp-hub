@@ -13,6 +13,10 @@ trash/
 browser-profile/
 media-gallery.json
 media-gallery.json.tmp
+projects.json
+projects.json.tmp
+custom-tools.json
+custom-tools.json.tmp
 *.log
 *.jsonl
 

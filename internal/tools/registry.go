@@ -53,6 +53,8 @@ type Bundle struct {
 
 	jobMu sync.Mutex
 	jobs  map[string]*shellJob
+
+	wfUI *workflowUIStore
 }
 
 func NewBundle(cfgMgr *config.Manager, log *logger.Logger, guard *security.Guard) *Bundle {
@@ -63,6 +65,7 @@ func NewBundle(cfgMgr *config.Manager, log *logger.Logger, guard *security.Guard
 		sessions: make(map[string]*termSession),
 		tasks:    make(map[string]*agentTask),
 		jobs:     make(map[string]*shellJob),
+		wfUI:     newWorkflowUIStore(),
 	}
 }
 
@@ -86,6 +89,7 @@ func (b *Bundle) RegisterAll(s *mcp.Server) {
 	b.registerBrowserTools(s)
 	b.registerAgentAndLogTools(s)
 	b.registerAgenticTools(s)
+	b.registerWorkflowUITools(s)
 }
 
 func (b *Bundle) Shutdown() {

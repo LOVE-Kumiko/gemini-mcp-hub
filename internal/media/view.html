@@ -3,109 +3,96 @@
 <head>
 <meta charset="utf-8" />
 <meta name="viewport" content="width=device-width, initial-scale=1" />
-<title>作品预览 · Gemini MCP Hub</title>
+<title>作品预览 · Gemini Hub</title>
 <style>
   :root {
-    --bg: #f4f8ff;
-    --bg-dot: rgba(99, 132, 224, 0.14);
-    --glass: rgba(255, 255, 255, 0.86);
-    --border: rgba(104, 138, 224, 0.22);
-    --ink: #22304f;
-    --ink-2: #58698c;
-    --accent: #567df4;
-    --grad: linear-gradient(135deg, #5da4ff 0%, #8e82ff 60%, #c68cff 100%);
-    --shadow: 0 18px 46px -14px rgba(62, 92, 168, 0.22);
+    --bg: #FAF8F2;
+    --surface: #FFFFFF;
+    --surface-2: #EEF6F4;
+    --border: rgba(34, 160, 144, 0.18);
+    --border-hi: rgba(34, 160, 144, 0.36);
+    --ink: #16322D;
+    --ink-2: #4B6A63;
+    --ink-3: #7A9790;
+    --sky: #22A090;
+    --sky-soft: rgba(34, 160, 144, 0.12);
+    --btn-bg: #22A090;
+    --btn-fg: #FFFFFF;
+    --shadow: 0 12px 32px rgba(28, 92, 82, 0.08);
+    --mono: "JetBrains Mono", "Cascadia Code", Consolas, ui-monospace, monospace;
+    --sans: "PingFang SC", "Hiragino Sans GB", "Microsoft YaHei UI", "Inter", system-ui, sans-serif;
   }
-  [data-theme="dark"] {
-    --bg: #0c1122;
-    --bg-dot: rgba(148, 179, 255, 0.10);
-    --glass: rgba(19, 27, 49, 0.86);
-    --border: rgba(147, 179, 255, 0.20);
-    --ink: #eef4ff;
-    --ink-2: #a5b6dc;
-    --accent: #82abff;
-    --shadow: 0 20px 52px -12px rgba(0, 0, 0, 0.6);
-  }
-  * { box-sizing: border-box; }
+  [data-theme="ukiyo"] { --bg: #FBF8F0; --surface: #FFFDF8; --surface-2: #EFECE2; --border: rgba(27,77,126,0.18); --ink: #16304B; --ink-2: #4B6680; --sky: #1B4D7E; --btn-bg: #1B4D7E; }
+  [data-theme="mincho"] { --bg: #F4F5F7; --surface: #FFFFFF; --surface-2: #ECEEF2; --border: rgba(18,21,28,0.14); --ink: #12151C; --ink-2: #525C6E; --sky: #1D5BD6; --btn-bg: #1D5BD6; }
+  [data-theme="stained"] { --bg: #FBF8F1; --surface: #FFFDF8; --surface-2: #F0ECE0; --border: rgba(31,49,66,0.16); --ink: #1F3142; --ink-2: #546B7E; --sky: #1E6FD9; --btn-bg: #1E6FD9; }
+  [data-theme="manga"] { --bg: #FBF9F5; --surface: #FFFFFF; --surface-2: #EFF5FF; --border: #1E3A8A; --ink: #14223B; --ink-2: #475569; --sky: #1E6BFF; --btn-bg: #1E6BFF; }
+  [data-theme="ramune"] { --bg: #EBF9FF; --surface: #FFFFFF; --surface-2: #E8F6FE; --border: #C2E5FA; --ink: #0F2C59; --ink-2: #3E628E; --sky: #1A66E5; --btn-bg: #1A66E5; }
+  [data-theme="station"] { --bg: #F5FAFF; --surface: #FFFFFF; --surface-2: #EAF3FC; --border: rgba(22,119,217,0.22); --ink: #102542; --ink-2: #4A668A; --sky: #1677D9; --btn-bg: #1677D9; }
+  * { box-sizing: border-box; margin: 0; padding: 0; }
   body {
-    margin: 0; min-height: 100vh;
-    background-color: var(--bg);
-    background-image: radial-gradient(var(--bg-dot) 1px, transparent 1px);
-    background-size: 24px 24px;
-    color: var(--ink);
-    font: 14px/1.6 "PingFang SC", "Microsoft YaHei UI", "Segoe UI", sans-serif;
-    padding: 20px;
-    display: flex; flex-direction: column; align-items: center;
+    min-height: 100vh; background: var(--bg); color: var(--ink);
+    font: 13px/1.5 var(--sans); -webkit-font-smoothing: antialiased;
   }
-  .shell { width: 100%; max-width: 1240px; display: flex; flex-direction: column; gap: 16px; }
+  .top-stripe { display: none; }
+  .shell { max-width: 1320px; margin: 0 auto; padding: 16px 20px 28px; display: flex; flex-direction: column; gap: 12px; }
   .bar {
     display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 12px;
-    background: var(--glass); backdrop-filter: blur(18px);
-    border: 1px solid var(--border); border-radius: 18px;
-    padding: 12px 18px; box-shadow: var(--shadow);
+    background: var(--surface); border: 1px solid var(--border); border-radius: 9px;
+    padding: 12px 16px; box-shadow: var(--shadow);
   }
   .title-wrap { display: flex; flex-direction: column; gap: 3px; min-width: 0; }
-  .title { font-size: 16px; font-weight: 800; word-break: break-all; }
-  .meta { font-size: 12.5px; color: var(--ink-2); display: flex; flex-wrap: wrap; gap: 10px; }
+  .title { font-size: 15px; font-weight: 800; word-break: break-all; }
+  .meta { font-size: 12px; color: var(--ink-2); display: flex; flex-wrap: wrap; align-items: center; gap: 8px; }
   .pill {
-    display: inline-flex; align-items: center; gap: 5px;
-    padding: 2px 9px; border-radius: 999px; font-size: 11.5px; font-weight: 700;
-    background: rgba(86, 125, 244, 0.12); color: var(--accent);
+    display: inline-flex; align-items: center; padding: 2px 7px; border-radius: 4px;
+    font: 700 11px/1 var(--mono); background: var(--sky-soft); color: var(--sky);
   }
-  .actions { display: flex; flex-wrap: wrap; gap: 8px; align-items: center; }
+  .actions { display: flex; flex-wrap: wrap; gap: 7px; align-items: center; }
   .btn {
-    display: inline-flex; align-items: center; gap: 6px; cursor: pointer;
-    border: 1px solid var(--border); background: var(--glass); color: var(--ink);
-    border-radius: 11px; padding: 7px 13px; font-size: 13px; font-weight: 600;
-    text-decoration: none; transition: transform .15s, box-shadow .15s;
+    height: 30px; padding: 0 12px; border-radius: 6px; cursor: pointer;
+    border: 1px solid var(--border-hi); background: var(--surface); color: var(--ink);
+    font: 600 12px/1 var(--sans); text-decoration: none;
+    display: inline-flex; align-items: center; gap: 6px; transition: background 0.12s;
   }
-  .btn:hover { transform: translateY(-1px); box-shadow: 0 6px 18px rgba(86,125,244,.18); }
-  .btn.primary { background: var(--grad); color: #fff; border: none; }
+  .btn:hover { background: var(--surface-2); }
+  .btn.primary { background: var(--btn-bg); color: var(--btn-fg); border: none; font-weight: 700; }
+  .btn.primary:hover { opacity: 0.92; }
   .stage {
-    background: var(--glass); backdrop-filter: blur(18px);
-    border: 1px solid var(--border); border-radius: 22px;
-    padding: 18px; box-shadow: var(--shadow);
+    background: var(--surface); border: 1px solid var(--border); border-radius: 9px;
+    padding: 16px; box-shadow: var(--shadow);
     display: flex; align-items: center; justify-content: center;
-    min-height: 62vh; overflow: auto;
+    min-height: 70vh; overflow: auto;
   }
   .stage img {
-    max-width: 100%; max-height: 78vh; border-radius: 12px;
-    box-shadow: 0 12px 34px rgba(0,0,0,0.18); cursor: zoom-in;
-    transition: max-height .2s ease;
+    max-width: 100%; max-height: 78vh; border-radius: 8px;
+    border: 1px solid var(--border); cursor: zoom-in;
   }
   .stage img.zoomed { max-width: none; max-height: none; cursor: zoom-out; }
   .stage video {
-    width: 100%; max-height: 78vh; border-radius: 14px; background: #000;
-    box-shadow: 0 14px 36px rgba(0,0,0,0.35);
+    width: 100%; max-height: 78vh; border-radius: 8px; background: #000;
   }
   .stage audio { width: min(640px, 100%); }
   .stage iframe {
-    width: 100%; height: 78vh; border: none; border-radius: 12px; background: #fff;
+    width: 100%; height: 78vh; border: 1px solid var(--border); border-radius: 8px; background: #fff;
   }
-  .msg { color: var(--ink-2); font-size: 14px; text-align: center; padding: 48px 16px; }
+  .msg { color: var(--ink-2); font-size: 13.5px; text-align: center; padding: 48px 16px; }
 </style>
 </head>
 <body>
+  <div class="top-stripe"></div>
   <div class="shell">
     <div class="bar">
       <div class="title-wrap">
         <div class="title" id="title">正在加载作品预览...</div>
         <div class="meta" id="meta"></div>
       </div>
-      <div class="actions" id="actions">
-        <button class="btn" onclick="toggleTheme()" title="切换浅色/深色主题">切换主题</button>
-      </div>
+      <div class="actions" id="actions"></div>
     </div>
     <div class="stage" id="stage"><div class="msg">加载中…</div></div>
   </div>
 <script>
-const savedTheme = localStorage.getItem('gemini_chan_theme') || (matchMedia('(prefers-color-scheme: dark)').matches ? 'dark' : 'light');
+const savedTheme = localStorage.getItem('gmh_ui_theme') || 'windchime';
 document.documentElement.setAttribute('data-theme', savedTheme);
-function toggleTheme() {
-  const next = document.documentElement.getAttribute('data-theme') === 'dark' ? 'light' : 'dark';
-  document.documentElement.setAttribute('data-theme', next);
-  localStorage.setItem('gemini_chan_theme', next);
-}
 function fmtSize(n) {
   if (!n) return '0 B';
   const u = ['B','KB','MB','GB']; let i = 0;
@@ -129,32 +116,30 @@ async function init() {
   const r = await fetch('/v/' + m[1] + '/meta');
   if (!r.ok) { document.getElementById('stage').innerHTML = '<div class="msg">该预览链接已过期或文件不存在</div>'; return; }
   const d = await r.json();
-  document.title = d.title + ' · Gemini MCP Hub';
+  document.title = (d.title || d.fileName) + ' · Gemini Hub';
   document.getElementById('title').textContent = d.title || d.fileName;
 
-  const pills = [];
-  pills.push(`<span class="pill">${esc(d.kind.toUpperCase())}</span>`);
-  pills.push(`<span>${esc(fmtSize(d.size))}</span>`);
+  const pills = [`<span class="pill">${esc(d.kind.toUpperCase())}</span>`, `<span>${esc(fmtSize(d.size))}</span>`];
   if (d.width && d.height) pills.push(`<span>${d.width} × ${d.height}</span>`);
   if (d.duration) pills.push(`<span>时长 ${esc(d.duration)}</span>`);
-  if (d.path) pills.push(`<span style="font-family:Consolas,monospace">${esc(d.path)}</span>`);
+  if (d.path) pills.push(`<span style="font-family:var(--mono);color:var(--ink-3)">${esc(d.path)}</span>`);
   document.getElementById('meta').innerHTML = pills.join('');
 
   const acts = document.getElementById('actions');
   if (d.isLoopback) {
     acts.insertAdjacentHTML('afterbegin', `
-      <button class="btn" onclick="openLocal(true)">在文件夹中显示</button>
-      <button class="btn" onclick="openLocal(false)">系统默认打开</button>
+      <button class="btn" onclick="openLocal(true)">定位文件夹</button>
+      <button class="btn" onclick="openLocal(false)">系统打开</button>
     `);
   } else if (d.localUrl) {
-    acts.insertAdjacentHTML('afterbegin', `<a class="btn" href="${esc(d.localUrl)}">本机极速播放 (127.0.0.1)</a>`);
+    acts.insertAdjacentHTML('afterbegin', `<a class="btn" href="${esc(d.localUrl)}">本机极速打开</a>`);
   }
   const dlSep = d.rawUrl.includes('?') ? '&' : '?';
   acts.insertAdjacentHTML('beforeend', `<a class="btn primary" href="${esc(d.rawUrl)}${dlSep}download=1" download="${esc(d.fileName)}">下载原文件</a>`);
 
   const stage = document.getElementById('stage');
   if (d.kind === 'image') {
-    stage.innerHTML = `<img src="${esc(d.rawUrl)}" alt="${esc(d.title)}" onclick="this.classList.toggle('zoomed')" title="点击切换 100% 原图缩放" />`;
+    stage.innerHTML = `<img src="${esc(d.rawUrl)}" alt="${esc(d.title)}" onclick="this.classList.toggle('zoomed')" title="点击切换 100% 原图" />`;
   } else if (d.kind === 'video') {
     stage.innerHTML = `<video controls playsinline preload="metadata" src="${esc(d.rawUrl)}"></video>`;
   } else if (d.kind === 'audio') {

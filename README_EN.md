@@ -4,57 +4,57 @@
 
 <div align="center">
 
-<img src="./internal/admin/gemini-chan.png" width="112" height="112" alt="Gemini MCP Hub" />
+<img src="./internal/admin/gemini-chan.png" width="108" height="108" alt="Gemini MCP Hub" />
 
-# Gemini MCP Hub
+# Gemini MCP Hub v2.0
 
-**Zero-Dependency Go Single-Binary MCP Server — Give Gemini Web, Desktop & Mobile Full Local Dev & Computer Use Capabilities on Windows**
+**Zero-Dependency Go Single-Binary MCP Server — Give Gemini Web, Desktop & Mobile Full Local Dev & Zero-Interference Computer Use on Windows**
 
 <p>
-  <strong>~9.3 MB</strong> single <code>.exe</code> · <strong>&lt; 2 MB</strong> idle RAM · Free permanent Cloudflare Workers tunnel<br/>
-  32 native local tools · Zero-interference isolated virtual desktop & live Side Panel · Visual self-check & 1-click preview
+  <strong>~9.7 MB</strong> single <code>.exe</code> · <strong>&lt; 2 MB</strong> idle RAM · Free permanent Cloudflare Workers tunnel<br/>
+  34+ native &amp; custom MCP tools · 7 bright animated themes · Floating Gemini Web project workspace, live progress &amp; choice cards
 </p>
 
 <p>
   <a href="./docs/SKILL-PROMPT.md">Recommended Gemini Skill Prompt</a> ·
   <a href="./cf-worker/worker.js">Cloudflare Worker Relay</a> ·
-  <a href="https://github.com/shamisen-dev/gemini-mcp-hub/releases">Latest Releases</a>
+  <a href="https://github.com/shamisen-dev/gemini-mcp-hub/releases">Download v2.0 Releases</a>
 </p>
 
 </div>
 
 ---
 
-## Screenshots
+## v2.0 Visual Showcase
 
-> Runs strictly on loopback `http://127.0.0.1:28791` (left-click the Windows system tray icon to open), with built-in Light & Dark themes.
+> Runs strictly on loopback `http://127.0.0.1:28791` (left-click the Windows system tray icon to open), featuring **7 bright, animated themes** synced live across the Dashboard, `/live` monitor, and the Gemini Web companion extension.
 
 <p align="center">
-  <img src="./docs/screenshots/dashboard-light.png" alt="Gemini MCP Hub Dashboard - Light Mode" width="100%" />
+  <img src="./docs/screenshots/dashboard-windchime.png" alt="Gemini MCP Hub v2.0 - Summer Windchime Theme" width="100%" />
 </p>
 
-| Dark Mode (Night Aurora) | 32 Native Tools & Directory Whitelist |
+| Coastal Station Theme & Permanent Relay Status | Floating Gemini Web Project Workspace & Live Progress Card |
 | :---: | :---: |
-| <img src="./docs/screenshots/dashboard-dark.png" alt="Gemini MCP Hub Dashboard - Dark Mode" width="100%" /> | <img src="./docs/screenshots/tools-grid.png" alt="Gemini MCP Hub Tools Matrix & Allowed Roots" width="100%" /> |
+| <img src="./docs/screenshots/dashboard-station.png" alt="Gemini MCP Hub v2.0 - Coastal Station Theme" width="100%" /> | <img src="./docs/screenshots/gemini-sidebar.png" alt="Floating Gemini Web Project Sidebar and Live Progress Card" width="100%" /> |
+
+| Project-Classified Media Gallery (Batch Recycle Bin / Compare) | Native Tool Toggles & Custom MCP Tool Studio |
+| :---: | :---: |
+| <img src="./docs/screenshots/media-gallery.png" alt="Project-Classified Local Media Gallery" width="100%" /> | <img src="./docs/screenshots/custom-tools.png" alt="Native Tool Toggles and Custom MCP Tools" width="100%" /> |
 
 <p align="center">
-  <img src="./docs/screenshots/sandbox-live.png" alt="Isolated Virtual Desktop & Live Computer Use Side Panel" width="100%" />
+  <img src="./docs/screenshots/sandbox-live.png" alt="Background Isolated Sandbox Browser Monitor" width="100%" />
 </p>
 
 ---
 
-## Highlights
+## What's New in v2.0
 
-- **Ultra-Lightweight Native Go Single Binary (~9.3 MB)**: No Node.js, no Python runtime, no Docker, no WSL, no VM, no `cloudflared` binary required. Runs as **1 process** using **< 2 MB idle RAM** (~5–6 MB active).
-- **Free Permanent HTTPS URL (Zero Custom Domain Needed)**: Ships with a tiny Cloudflare Workers + SQLite Durable Object WebSocket relay (`cf-worker/`) that runs on the Cloudflare Free Plan and gives you a **permanent `*.workers.dev` URL** that never changes across reboots, with 15s keepalive ping for instant wake-from-sleep reconnect.
-- **True Zero-Interference Background Computer Use & Live Side Panel (32 Tools)**:
-  - **OS-Kernel Isolated Virtual Desktop (`sandbox_desktop`)**: Runs real Windows GUI apps and full GPU Chrome strictly inside a hidden Windows Desktop (`WinSta0\GeminiSandbox`) with zero Docker/VM overhead — physically incapable of disturbing your foreground screen, mouse cursor, keyboard, clipboard, or fullscreen games!
-  - **Zero-Focus Background Window Control (`window_control`)**: Inspects and operates existing background windows (even occluded behind fullscreen apps) via Windows UI Automation (`Invoke`/`Value`/`Toggle`/`SelectionItem`/`Text`) and direct `PrintWindow(PW_RENDERFULLCONTENT)` capture. Physical `desktop_input` and clipboard overwrite are locked by default (`allowForegroundInput: false`).
-  - **Antigravity-Style Live Monitor & Takeover (`/live` + Chrome Side Panel + Tray Floating Window + Document PiP)**: Unified ~4–5 FPS MJPEG live stream (0% CPU when closed) that automatically follows your headless/sandbox browser or isolated desktop, with interactive click, wheel scroll, Unicode typing takeover, and 1-click emergency stop. Includes an embedded Manifest V3 Chrome/Edge Side Panel extension (`Alt+G`) extracted in 1 click from the single `.exe`!
-  - **Browser Computer Use (`browser_control`)**: Defaults to invisible `headless` mode plus `mode="sandbox"` (full GPU Chrome inside `WinSta0\GeminiSandbox`), Set-of-Mark `[1][2][3]`, 20-step `steps` batch macros with `<select>` support, 2x Retina `dpr` / responsive `set_viewport`, automatic JS console error capture & `dom_audit`, and clean `close`.
-  - **Files, Search, Checkpoints & Visual Preview (14)**: Parallel `grep_search`, `batch_read`, `code_outline`, collision-proof atomic rollback checkpoints, `project_bootstrap`, `run_pipeline`, `edit_and_verify`, `local_memory`, and `preview_media` (multi-frame video storyboards, pixel+OCR `visual_audit`, cache-busted 1-click preview pages).
-  - **Auto-Backgrounding Execution, Git & Diagnostics (10)**: `run_shell` & `run_script` (auto-background after 25s), `job_status`, stateful UTF-8 `terminal_session`, `manage_process` (port filtering, `log_file`, `wait_port` readiness/crash detection), `git_inspect`, `git_action` (`init -b`, `checkout -b`, `branch -M`), `dispatch_antigravity`, and `hub_logs`.
-- **Windows System Tray + Loopback Mission Control (`http://127.0.0.1:28791`)**: Live tunnel status, per-tool latency leaderboard, dual-format rotating logs (`5 MB × 5`), live directory whitelist editor, 1-click checkpoint rollback, instant Read-Only / Disable-Shell kill switches, and 2-click secret URL rotation.
+- **7 Bright Animated Themes & Theme-Matched Motion System**: Complete UI redesign across Dashboard, `/live`, media viewer, and Chrome/Edge sidebar with 7 selectable daylight themes, custom theme transition curtains, sliding navigation indicator, 60fps pointer-reactive ambient canvas physics, and theme-matched delete exit animations (`prefers-reduced-motion` aware).
+- **Floating Capsule Project Workspace for Gemini Web (`chrome-extension/`)**: Organize Gemini conversations into local project folders right beside Gemini Web; click `+` to open a new chat directly in Tasks mode and auto-file it into the project; switching projects automatically syncs the active local workspace with optional **Active Workspace Write Lock**.
+- **Antigravity-Style Live Progress & Interactive Choice Cards + Turbo Mode**: Built-in `update_progress` (live collapsible step checklist) and `ask_user_choice` (clickable single/multi-select cards with custom notes), paired with **Turbo / Balanced / Confirm** execution modes and optional web tool-dialog auto-approval.
+- **Project-Classified Media Artifact Gallery**: Automatically groups local images, videos, and audio by registered project folder; supports **batch selection & deletion** (remove from gallery vs. safe Windows Recycle Bin), 1-click prune of missing files, foreground File Explorer reveal (`SHOpenFolderAndSelectItems`), fullscreen zoom/pan lightbox, 1-click image clipboard copy, and dual-image split-slider comparison.
+- **Per-Tool Enable/Disable & Custom MCP Tool Studio**: Toggle any of the 34 built-in native tools on or off without restarting, and visually author, test-run, and persist your own custom **PowerShell**, **Windows CMD**, or **HTTP** MCP tools with typed JSON Schema parameters — immediately available to Gemini!
+- **Zero-Interference Background Computer Use (`/live`)**: Runs GUI apps and full GPU Chrome inside Windows kernel hidden desktop `WinSta0\GeminiSandbox` (zero foreground disruption), with WebSocket HD/PNG streaming, touchscreen takeover, multi-tab dock, and Document PiP.
 
 ---
 
@@ -62,13 +62,13 @@
 
 ```mermaid
 flowchart LR
-  G["Gemini Web / Desktop / Mobile"] -- "HTTPS MCP (Streamable HTTP POST)" --> CF["Cloudflare Workers + SQLite Durable Object<br/>Permanent *.workers.dev"]
+  G["Gemini Web / Desktop / Mobile<br/>+ Floating Project Workspace Extension"] -- "HTTPS MCP (Streamable HTTP POST)" --> CF["Cloudflare Workers + SQLite Durable Object<br/>Permanent *.workers.dev"]
   CF <-- "Persistent WSS Tunnel (15s ping / instant wake reconnect)" --> HUB["gemini-mcp-hub.exe (Single Native Go Process)<br/>127.0.0.1:28790"]
   HUB --> T1["Files / Parallel Search / Checkpoints & Git"]
-  HUB --> T2["Auto-Background Shell / Persistent Terminal / Scripts"]
-  HUB --> T3["Win32 Coordinate-Grid Screenshot / OCR / GUI Macros"]
-  HUB --> T4["Chrome/Edge CDP Set-of-Mark"]
-  HUB --> UI["Loopback Dashboard 127.0.0.1:28791<br/>+ Windows System Tray"]
+  HUB --> T2["Auto-Background Shell / Persistent Terminal / Custom Tools"]
+  HUB --> T3["Isolated Sandbox Desktop / Background UIA / Media Gallery"]
+  HUB --> T4["Headless & Sandbox Browser CDP Set-of-Mark"]
+  HUB --> UI["Loopback Dashboard 127.0.0.1:28791<br/>7 Animated Themes + /live Monitor + System Tray"]
 ```
 
 ---
@@ -78,7 +78,7 @@ flowchart LR
 > **No Node.js, Go, Python, or manual JSON editing needed.**
 
 ### Step 1: 1-Click Deploy Your Free Permanent Cloudflare Relay
-Click the button below, sign in to your free Cloudflare account (**no custom domain needed**), enter any password you choose for `RELAY_ADMIN_TOKEN`, and click **Deploy**:
+Click below, sign in to your free Cloudflare account (**no custom domain needed**), enter a token for `RELAY_ADMIN_TOKEN`, and click **Deploy**:
 
 <p>
   <a href="https://deploy.workers.cloudflare.com/?url=https://github.com/shamisen-dev/gemini-mcp-hub/tree/main/cf-worker" target="_blank">
@@ -86,19 +86,19 @@ Click the button below, sign in to your free Cloudflare account (**no custom dom
   </a>
 </p>
 
-Copy your permanent URL (e.g. `https://gemini-mcp-relay.<your-subdomain>.workers.dev`) and the token you set.
+Copy your permanent URL (e.g. `https://gemini-mcp-relay.<your-subdomain>.workers.dev`) and the token you chose.
 
 ### Step 2: Download & Double-Click `gemini-mcp-hub-windows-amd64.exe`
 1. Download `gemini-mcp-hub-windows-amd64.exe` from [GitHub Releases](https://github.com/shamisen-dev/gemini-mcp-hub/releases) into a permanent folder (e.g. `D:\Tools\gemini-mcp-hub\`).
-2. **Double-click it** — it starts silently in the Windows System Tray (no console window) and automatically opens the built-in **Web Setup Wizard**:
-   - Paste your Cloudflare URL & token and click **Save & Connect**.
-   - Flip the **Start on Windows Login** toggle right in the dashboard so it reconnects automatically after reboots.
-   - Manage your allowed folders visually under the **Tools & Roots** tab.
+2. **Double-click it** — it starts silently in the Windows System Tray (no console window) and opens the local dashboard (`http://127.0.0.1:28791`):
+   - Enter your Cloudflare relay URL & token and connect.
+   - Open **Preferences & Security** to enable **Start on Windows Login** and register your project folders.
+   - *(Optional)* Click **Open Browser Extension Folder** and load it in `edge://extensions` or `chrome://extensions` (Developer Mode) to unlock the floating Gemini Web Project Workspace, live progress/choice cards, and `Alt+G` live monitor side panel.
 
 ### Step 3: Paste 1 URL into Gemini
-1. Click **Copy Endpoint** in the top-right of the dashboard.
-2. Open **Gemini Web/Desktop → Settings → Connected Apps (Connectors) → `+ Custom`**, paste the URL (leave OAuth Client ID & Secret blank), save, and set all tools to **Allow**.
-3. **Important Gemini Web Tip**: When starting a new chat on Gemini Web, switch from **Chat** to **Tasks mode** before `@`-mentioning your custom connector (standard Chat mode does not mount custom MCP connectors). Optionally create an ASCII-named Gemini Skill (e.g. `local-dev-agent`) using [docs/SKILL-PROMPT.md](./docs/SKILL-PROMPT.md).
+1. Click **Copy Endpoint** on the dashboard main stage.
+2. Open **Gemini Web/Desktop → Settings → Connected Apps (Connectors) → `+ Custom`**, paste the URL (leave OAuth Client ID & Secret blank), save, and set tools to **Allow**.
+3. Switch new chats to **Tasks mode** (or click `+` next to any project in the sidebar to open Tasks mode & auto-file automatically). Optionally create a Gemini Skill using [docs/SKILL-PROMPT.md](./docs/SKILL-PROMPT.md).
 
 <details>
 <summary>Advanced: CLI Worker Deployment & Building from Source</summary>
@@ -119,9 +119,9 @@ go build -trimpath -ldflags="-s -w -H=windowsgui" -o gemini-mcp-hub.exe ./cmd/mc
 
 ## Security Model
 
-- **Strict Directory Whitelist**: Blocks paths outside `allowedRoots`, symlink escapes, UNC/device prefixes (`\\?\`), and NTFS Alternate Data Streams (`::$DATA`).
-- **Sensitive Path Protection & Secret Shield**: Hard-blocks `.ssh`, `.aws`, `.gnupg`, browser credential databases, and `config.json`; automatically redacts common API keys, tokens, and private keys in tool outputs and logs.
-- **Loopback-Only Dashboard**: `:28791` binds strictly to `127.0.0.1` with `Host` validation and is never exposed through the tunnel. Includes instant Read-Only Mode, Disable Shell, and 2-click Secret URL Rotation.
+- **Strict Directory Whitelist & Active Workspace Write Lock**: Blocks paths outside `allowedRoots`, symlink escapes, UNC/device prefixes (`\\?\`), and NTFS Alternate Data Streams (`::$DATA`). With Workspace Write Lock enabled, AI writes are strictly confined to the active project folder.
+- **Sensitive Path Protection & Secret Shield**: Hard-blocks `.ssh`, `.aws`, `.gnupg`, browser credential databases, and `config.json`; automatically redacts API keys, tokens, and private keys in tool outputs and logs.
+- **Loopback-Only Dashboard**: `:28791` binds strictly to `127.0.0.1` with `Host` validation and is never exposed through the tunnel. Includes Read-Only Mode, Disable Shell, per-tool enable/disable switches, and 2-click Secret URL Rotation.
 
 ---
 

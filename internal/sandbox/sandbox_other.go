@@ -4,6 +4,7 @@ package sandbox
 
 import (
 	"errors"
+	"image"
 
 	"gemini-mcp-hub/internal/logger"
 )
@@ -55,6 +56,11 @@ func (m *Manager) ListWindows(_ string) ([]WindowInfo, error) {
 }
 func (m *Manager) InspectControls(_ uintptr) ([]ControlInfo, error) {
 	return nil, errors.New("unsupported platform")
+}
+func DownscaleRGBA(src *image.RGBA, _ int) *image.RGBA { return src }
+
+func (m *Manager) CaptureCanvasRGBA(_ uintptr) (*image.RGBA, int, int, uint64, error) {
+	return nil, 0, 0, 0, errors.New("unsupported platform")
 }
 func (m *Manager) CaptureCanvas(_ uintptr, _ bool, _ int) ([]byte, int, int, error) {
 	return nil, 0, 0, errors.New("unsupported platform")

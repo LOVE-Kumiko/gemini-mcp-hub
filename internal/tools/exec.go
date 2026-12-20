@@ -663,17 +663,21 @@ func (b *Bundle) handleSystemInspect(ctx context.Context, args map[string]any) (
 		}
 	}
 
+	cfg := b.cfgMgr.Get()
 	hostname, _ := os.Hostname()
 	res := map[string]any{
-		"hostname":    hostname,
-		"os":          runtime.GOOS,
-		"arch":        runtime.GOARCH,
-		"numCPU":      runtime.NumCPU(),
-		"hubPID":      os.Getpid(),
-		"hubMemMB":    fmt.Sprintf("%.1f", float64(mem.Alloc)/(1024*1024)),
-		"goroutines":  runtime.NumGoroutine(),
-		"toolchains":  toolchains,
-		"disks":       listWindowsDisks(),
+		"activeWorkspace": cfg.DefaultWorkspaceDir,
+		"workspaceLocked": cfg.WorkspaceLock,
+		"workspaceRule":   "IMPORTANT: Create and edit all files for the current project inside activeWorkspace (or pass relative paths) unless the user explicitly specifies another directory.",
+		"hostname":        hostname,
+		"os":              runtime.GOOS,
+		"arch":            runtime.GOARCH,
+		"numCPU":          runtime.NumCPU(),
+		"hubPID":          os.Getpid(),
+		"hubMemMB":        fmt.Sprintf("%.1f", float64(mem.Alloc)/(1024*1024)),
+		"goroutines":      runtime.NumGoroutine(),
+		"toolchains":      toolchains,
+		"disks":           listWindowsDisks(),
 	}
 
 	if boolArg(args, "include_ports", true) {

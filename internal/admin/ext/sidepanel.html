@@ -1,0 +1,47 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="UTF-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1.0" />
+<title>Gemini 本地星枢 · 实时监视</title>
+<style>
+  html, body {
+    margin: 0; padding: 0; width: 100%; height: 100%; overflow: hidden;
+    background: #F6F8F5; color: #16322D;
+    font: 13px/1.5 "PingFang SC", "Hiragino Sans GB", "Microsoft YaHei UI", "Inter", system-ui, sans-serif;
+  }
+  iframe { width: 100%; height: 100%; border: 0; display: none; }
+  .offline {
+    height: 100%; display: flex; flex-direction: column;
+    align-items: center; justify-content: center; gap: 14px;
+    text-align: center; padding: 28px;
+  }
+  .emblem {
+    width: 72px; height: 72px; border-radius: 50%;
+    background: #FFFFFF; border: 1.5px solid rgba(34,160,144,0.28);
+    box-shadow: 0 12px 30px rgba(28,92,82,0.10);
+    display: grid; place-items: center;
+  }
+  .offline p { color: #4B6A63; font-size: 12.5px; max-width: 260px; margin: 0; }
+  .btn {
+    border: 0; border-radius: 99px; padding: 9px 22px; cursor: pointer;
+    background: #22A090; color: #FFFFFF; font: 700 13px/1 inherit;
+  }
+  .btn:hover { opacity: 0.92; }
+</style>
+</head>
+<body>
+  <iframe id="liveFrame" allow="clipboard-read; clipboard-write"></iframe>
+  <div class="offline" id="offlineBox">
+    <div class="emblem">
+      <svg width="34" height="34" viewBox="0 0 24 24" fill="none">
+        <path d="M12 1C12 7.5 16.5 12 23 12C16.5 12 12 16.5 12 23C12 16.5 7.5 12 1 12C7.5 12 12 7.5 12 1Z" fill="#22A090"/>
+      </svg>
+    </div>
+    <strong>正在连接本机 Gemini 星枢服务</strong>
+    <p>请确认 <code>gemini-mcp-hub.exe</code> 已在后台运行（<code>127.0.0.1:28791</code>）。</p>
+    <button class="btn" id="retryBtn">重新连接</button>
+  </div>
+  <script src="sidepanel.js"></script>
+</body>
+</html>

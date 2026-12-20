@@ -31,6 +31,17 @@ var adminHTML []byte
 //go:embed gemini-chan.png
 var geminiChanPNG []byte
 
+type TaskProvider interface {
+	TaskSnapshot() map[string]any
+	StopTask(kind, id string) error
+}
+
+type WorkflowUIProvider interface {
+	WorkflowSnapshot() map[string]any
+	ClearWorkflowProgress()
+	AnswerWorkflowChoiceJSON(id string, rawAnswers []byte, note string, cancelled bool) (bool, string)
+}
+
 type Server struct {
 	cfgMgr      *config.Manager
 	log         *logger.Logger
@@ -39,11 +50,23 @@ type Server struct {
 	tun         *tunnel.Client
 	media       *media.Store
 	sandbox     *sandbox.Manager
+	tasks       TaskProvider
+	workflowUI  WorkflowUIProvider
+	projects    *projectStore
+	customTools *customToolStore
 	startTime   time.Time
 	autostartOn atomic.Bool
 	liveMu      sync.RWMutex
 	liveW       int
 	liveH       int
+}
+
+func (a *Server) SetTaskProvider(tp TaskProvider) {
+	a.tasks = tp
+}
+
+func (a *Server) SetWorkflowUIProvider(wp WorkflowUIProvider) {
+	a.workflowUI = wp
 }
 
 func New(cfgMgr *config.Manager, log *logger.Logger, guard *security.Guard, mcpSrv *mcp.Server, tun *tunnel.Client, mediaStore *media.Store, sandboxMgr *sandbox.Manager) *Server {
@@ -54,11 +77,17 @@ func New(cfgMgr *config.Manager, log *logger.Logger, guard *security.Guard, mcpS
 		mcpSrv:    mcpSrv,
 		tun:       tun,
 		media:     mediaStore,
-		sandbox:   sandboxMgr,
-		startTime: time.Now(),
+		sandbox:     sandboxMgr,
+		projects:    newProjectStore(cfgMgr.DataDir()),
+		customTools: newCustomToolStore(cfgMgr.DataDir()),
+		startTime:   time.Now(),
 	}
+	s.registerAllCustomTools()
 	go func() {
 		s.autostartOn.Store(IsAutostartEnabled())
+		if _, err := os.Stat(filepath.Join(cfgMgr.DataDir(), "chrome-extension")); err == nil {
+			_, _ = s.EnsureChromeExtension()
+		}
 	}()
 	return s
 }
@@ -70,6 +99,10 @@ func (a *Server) Handler() http.Handler {
 	mux.HandleFunc("/favicon.ico", a.handleAvatar)
 	mux.HandleFunc("/api/status", a.handleStatus)
 	mux.HandleFunc("/api/tools", a.handleTools)
+	mux.HandleFunc("/api/tools/toggle", a.handleToolToggle)
+	mux.HandleFunc("/api/tools/custom/save", a.handleCustomToolSave)
+	mux.HandleFunc("/api/tools/custom/delete", a.handleCustomToolDelete)
+	mux.HandleFunc("/api/tools/custom/test", a.handleCustomToolTest)
 	mux.HandleFunc("/api/logs", a.handleLogs)
 	mux.HandleFunc("/api/logs/download", a.handleDownloadLogs)
 	mux.HandleFunc("/api/checkpoints", a.handleCheckpoints)
@@ -84,6 +117,8 @@ func (a *Server) Handler() http.Handler {
 	mux.HandleFunc("/api/media", a.handleMediaList)
 	mux.HandleFunc("/api/media/open", a.handleMediaOpen)
 	mux.HandleFunc("/api/media/delete", a.handleMediaDelete)
+	mux.HandleFunc("/api/media/delete-batch", a.handleMediaDeleteBatch)
+	mux.HandleFunc("/api/media/prune-missing", a.handleMediaPruneMissing)
 	mux.HandleFunc("/api/sandbox/status", a.handleSandboxStatus)
 	mux.HandleFunc("/api/sandbox/frame", a.handleSandboxFrame)
 	mux.HandleFunc("/api/sandbox/launch-browser", a.handleSandboxLaunchBrowser)
@@ -91,10 +126,27 @@ func (a *Server) Handler() http.Handler {
 	mux.HandleFunc("/api/sandbox/interact", a.handleSandboxInteract)
 	mux.HandleFunc("/live", a.handleLivePage)
 	mux.HandleFunc("/api/live/state", a.handleLiveState)
+	mux.HandleFunc("/api/live/tasks", a.handleLiveTasks)
+	mux.HandleFunc("/api/live/tab/new", a.handleLiveNewTab)
+	mux.HandleFunc("/api/live/task/stop", a.handleLiveStopTask)
+	mux.HandleFunc("/api/live/ws", a.handleLiveWS)
 	mux.HandleFunc("/api/live/frame", a.handleLiveFrame)
 	mux.HandleFunc("/api/live/stream", a.handleLiveStream)
 	mux.HandleFunc("/api/live/input", a.handleLiveInput)
 	mux.HandleFunc("/api/live/stop", a.handleLiveStop)
+	mux.HandleFunc("/api/projects", a.handleProjectsList)
+	mux.HandleFunc("/api/projects/create", a.handleProjectCreate)
+	mux.HandleFunc("/api/projects/update", a.handleProjectUpdate)
+	mux.HandleFunc("/api/projects/delete", a.handleProjectDelete)
+	mux.HandleFunc("/api/projects/active", a.handleProjectActivate)
+	mux.HandleFunc("/api/projects/chat/assign", a.handleProjectChatAssign)
+	mux.HandleFunc("/api/projects/chat/remove", a.handleProjectChatRemove)
+	mux.HandleFunc("/api/projects/discover", a.handleProjectDiscover)
+	mux.HandleFunc("/api/projects/open-folder", a.handleProjectOpenFolder)
+	mux.HandleFunc("/api/projects/pick-folder", a.handleProjectPickFolder)
+	mux.HandleFunc("/api/ui/state", a.handleWorkflowUIState)
+	mux.HandleFunc("/api/ui/progress/clear", a.handleWorkflowProgressClear)
+	mux.HandleFunc("/api/ui/choice/answer", a.handleWorkflowChoiceAnswer)
 	mux.HandleFunc("/api/open-extension-dir", a.handleOpenExtensionDir)
 	if a.media != nil {
 		mux.Handle("/v/", a.media)
@@ -143,6 +195,11 @@ func (a *Server) handleStatus(w http.ResponseWriter, _ *http.Request) {
 		"readOnlyMode":         cfg.ReadOnlyMode,
 		"disableShell":         cfg.DisableShell,
 		"allowForegroundInput": cfg.AllowForegroundInput,
+		"workspaceLock":        cfg.WorkspaceLock,
+		"executionMode":        cfg.ExecutionMode,
+		"autoApproveWeb":       cfg.AutoApproveWeb,
+		"uiTheme":              cfg.UITheme,
+		"defaultWorkspaceDir":  cfg.DefaultWorkspaceDir,
 		"preventSleep":         cfg.PreventSleep,
 		"allowedRoots":         cfg.AllowedRoots,
 		"tunnel":               a.tun.Status(),
@@ -159,32 +216,66 @@ func (a *Server) handleTools(w http.ResponseWriter, _ *http.Request) {
 	for _, m := range metrics {
 		mMap[m.Name] = m
 	}
+	disabled := map[string]bool{}
+	for _, d := range a.cfgMgr.Get().DisabledTools {
+		disabled[d] = true
+	}
+	customMap := map[string]CustomToolSpec{}
+	if a.customTools != nil {
+		customMap = a.customTools.getMap()
+	}
 
 	type toolRow struct {
-		Name        string  `json:"name"`
-		Title       string  `json:"title"`
-		Description string  `json:"description"`
-		ReadOnly    bool    `json:"readOnly"`
-		Calls       int64   `json:"calls"`
-		Errors      int64   `json:"errors"`
-		AvgMs       float64 `json:"avgMs"`
-		MaxMs       int64   `json:"maxMs"`
+		Name        string          `json:"name"`
+		Title       string          `json:"title"`
+		Description string          `json:"description"`
+		ReadOnly    bool            `json:"readOnly"`
+		Enabled     bool            `json:"enabled"`
+		IsCustom    bool            `json:"isCustom"`
+		CustomSpec  *CustomToolSpec `json:"customSpec,omitempty"`
+		InputSchema any             `json:"inputSchema,omitempty"`
+		Calls       int64           `json:"calls"`
+		Errors      int64           `json:"errors"`
+		AvgMs       float64         `json:"avgMs"`
+		MaxMs       int64           `json:"maxMs"`
 	}
 	rows := make([]toolRow, 0, len(toolsList))
+	enabledCount := 0
+	customCount := 0
 	for _, t := range toolsList {
 		m := mMap[t.Name]
+		en := !disabled[t.Name]
+		if en {
+			enabledCount++
+		}
+		var cspec *CustomToolSpec
+		if t.IsCustom {
+			customCount++
+			if sp, ok := customMap[t.Name]; ok {
+				spCopy := sp
+				cspec = &spCopy
+			}
+		}
 		rows = append(rows, toolRow{
 			Name:        t.Name,
 			Title:       t.Annotations.Title,
 			Description: t.Description,
 			ReadOnly:    t.Annotations.ReadOnlyHint,
+			Enabled:     en,
+			IsCustom:    t.IsCustom,
+			CustomSpec:  cspec,
+			InputSchema: t.InputSchema,
 			Calls:       m.Calls,
 			Errors:      m.Errors,
 			AvgMs:       m.AvgMs,
 			MaxMs:       m.MaxMs,
 		})
 	}
-	writeJSON(w, map[string]any{"tools": rows})
+	writeJSON(w, map[string]any{
+		"tools":        rows,
+		"enabledCount": enabledCount,
+		"customCount":  customCount,
+	})
 }
 
 func (a *Server) handleLogs(w http.ResponseWriter, r *http.Request) {
@@ -242,14 +333,23 @@ func (a *Server) handleRestore(w http.ResponseWriter, r *http.Request) {
 }
 
 func (a *Server) handlePolicy(w http.ResponseWriter, r *http.Request) {
+	setExtCORS(w)
+	if r.Method == http.MethodOptions {
+		w.WriteHeader(http.StatusNoContent)
+		return
+	}
 	if r.Method != http.MethodPost {
 		http.Error(w, "POST required", http.StatusMethodNotAllowed)
 		return
 	}
 	var body struct {
-		ReadOnlyMode         *bool `json:"readOnlyMode"`
-		DisableShell         *bool `json:"disableShell"`
-		AllowForegroundInput *bool `json:"allowForegroundInput"`
+		ReadOnlyMode         *bool   `json:"readOnlyMode"`
+		DisableShell         *bool   `json:"disableShell"`
+		AllowForegroundInput *bool   `json:"allowForegroundInput"`
+		WorkspaceLock        *bool   `json:"workspaceLock"`
+		ExecutionMode        *string `json:"executionMode"`
+		AutoApproveWeb       *bool   `json:"autoApproveWeb"`
+		UITheme              *string `json:"uiTheme"`
 	}
 	if err := json.NewDecoder(r.Body).Decode(&body); err != nil {
 		http.Error(w, err.Error(), http.StatusBadRequest)
@@ -265,17 +365,119 @@ func (a *Server) handlePolicy(w http.ResponseWriter, r *http.Request) {
 		if body.AllowForegroundInput != nil {
 			c.AllowForegroundInput = *body.AllowForegroundInput
 		}
+		if body.WorkspaceLock != nil {
+			c.WorkspaceLock = *body.WorkspaceLock
+		}
+		if body.ExecutionMode != nil {
+			switch strings.ToLower(strings.TrimSpace(*body.ExecutionMode)) {
+			case "turbo", "balanced", "confirm":
+				c.ExecutionMode = strings.ToLower(strings.TrimSpace(*body.ExecutionMode))
+			}
+		}
+		if body.AutoApproveWeb != nil {
+			c.AutoApproveWeb = *body.AutoApproveWeb
+		}
+		if body.UITheme != nil {
+			switch strings.ToLower(strings.TrimSpace(*body.UITheme)) {
+			case "ukiyo", "mincho", "stained", "manga", "windchime", "ramune", "station":
+				c.UITheme = strings.ToLower(strings.TrimSpace(*body.UITheme))
+			}
+		}
 	})
 	if err != nil {
 		http.Error(w, err.Error(), http.StatusInternalServerError)
 		return
 	}
+	cur := a.cfgMgr.Get()
 	a.log.Warn("admin", "Updated security policy via Admin UI", map[string]any{
-		"readOnlyMode":         a.cfgMgr.Get().ReadOnlyMode,
-		"disableShell":         a.cfgMgr.Get().DisableShell,
-		"allowForegroundInput": a.cfgMgr.Get().AllowForegroundInput,
+		"readOnlyMode":         cur.ReadOnlyMode,
+		"disableShell":         cur.DisableShell,
+		"allowForegroundInput": cur.AllowForegroundInput,
+		"workspaceLock":        cur.WorkspaceLock,
+		"executionMode":        cur.ExecutionMode,
+		"autoApproveWeb":       cur.AutoApproveWeb,
 	})
+	writeJSON(w, map[string]any{
+		"ok":                  true,
+		"workspaceLock":       cur.WorkspaceLock,
+		"executionMode":       cur.ExecutionMode,
+		"autoApproveWeb":      cur.AutoApproveWeb,
+		"uiTheme":             cur.UITheme,
+		"defaultWorkspaceDir": cur.DefaultWorkspaceDir,
+	})
+}
+
+func (a *Server) handleWorkflowUIState(w http.ResponseWriter, r *http.Request) {
+	setExtCORS(w)
+	if r.Method == http.MethodOptions {
+		w.WriteHeader(http.StatusNoContent)
+		return
+	}
+	cfg := a.cfgMgr.Get()
+	out := map[string]any{
+		"ok":                  true,
+		"executionMode":       cfg.ExecutionMode,
+		"autoApproveWeb":      cfg.AutoApproveWeb,
+		"uiTheme":             cfg.UITheme,
+		"workspaceLock":       cfg.WorkspaceLock,
+		"defaultWorkspaceDir": cfg.DefaultWorkspaceDir,
+		"progress":            nil,
+		"pendingChoices":      []any{},
+	}
+	if a.workflowUI != nil {
+		snap := a.workflowUI.WorkflowSnapshot()
+		if v, ok := snap["progress"]; ok {
+			out["progress"] = v
+		}
+		if v, ok := snap["pendingChoices"]; ok {
+			out["pendingChoices"] = v
+		}
+	}
+	writeJSON(w, out)
+}
+
+func (a *Server) handleWorkflowProgressClear(w http.ResponseWriter, r *http.Request) {
+	setExtCORS(w)
+	if r.Method == http.MethodOptions {
+		w.WriteHeader(http.StatusNoContent)
+		return
+	}
+	if r.Method != http.MethodPost {
+		http.Error(w, "POST required", http.StatusMethodNotAllowed)
+		return
+	}
+	if a.workflowUI != nil {
+		a.workflowUI.ClearWorkflowProgress()
+	}
 	writeJSON(w, map[string]any{"ok": true})
+}
+
+func (a *Server) handleWorkflowChoiceAnswer(w http.ResponseWriter, r *http.Request) {
+	setExtCORS(w)
+	if r.Method == http.MethodOptions {
+		w.WriteHeader(http.StatusNoContent)
+		return
+	}
+	if r.Method != http.MethodPost {
+		http.Error(w, "POST required", http.StatusMethodNotAllowed)
+		return
+	}
+	var body struct {
+		ID        string          `json:"id"`
+		Answers   json.RawMessage `json:"answers"`
+		Note      string          `json:"note"`
+		Cancelled bool            `json:"cancelled"`
+	}
+	if err := json.NewDecoder(r.Body).Decode(&body); err != nil {
+		http.Error(w, err.Error(), http.StatusBadRequest)
+		return
+	}
+	if a.workflowUI == nil {
+		http.Error(w, "workflow UI provider unavailable", http.StatusServiceUnavailable)
+		return
+	}
+	ok, msg := a.workflowUI.AnswerWorkflowChoiceJSON(strings.TrimSpace(body.ID), body.Answers, body.Note, body.Cancelled)
+	writeJSON(w, map[string]any{"ok": ok, "status": msg})
 }
 
 func (a *Server) handleRoots(w http.ResponseWriter, r *http.Request) {
@@ -335,7 +537,7 @@ func (a *Server) handleRoots(w http.ResponseWriter, r *http.Request) {
 }
 
 func writeJSON(w http.ResponseWriter, v any) {
-	w.Header().Set("Content-Type", "application/json")
+	w.Header().Set("Content-Type", "application/json; charset=utf-8")
 	_ = json.NewEncoder(w).Encode(v)
 }
 
@@ -515,21 +717,77 @@ func (a *Server) handleAutostart(w http.ResponseWriter, r *http.Request) {
 	writeJSON(w, map[string]any{"ok": true, "enabled": body.Enabled})
 }
 
+func (a *Server) matchMediaProject(mediaPath string, projs []ProjectItem) (id, name, color string) {
+	cleanMedia := strings.ToLower(filepath.Clean(mediaPath))
+	bestLen := -1
+	for _, p := range projs {
+		if strings.TrimSpace(p.Path) == "" {
+			continue
+		}
+		cleanProj := strings.ToLower(filepath.Clean(p.Path))
+		if cleanMedia == cleanProj || strings.HasPrefix(cleanMedia, cleanProj+string(os.PathSeparator)) {
+			if len(cleanProj) > bestLen {
+				bestLen = len(cleanProj)
+				id = p.ID
+				name = p.Name
+				color = p.Color
+			}
+		}
+	}
+	if id == "" {
+		return "_other", "其他目录", "#94A3B8"
+	}
+	if color == "" {
+		color = "#22A090"
+	}
+	return id, name, color
+}
+
+func (a *Server) snapshotProjects() []ProjectItem {
+	if a.projects == nil {
+		return nil
+	}
+	a.projects.mu.RLock()
+	defer a.projects.mu.RUnlock()
+	out := make([]ProjectItem, len(a.projects.data.Projects))
+	copy(out, a.projects.data.Projects)
+	return out
+}
+
 func (a *Server) handleMediaList(w http.ResponseWriter, _ *http.Request) {
 	if a.media == nil {
-		writeJSON(w, map[string]any{"items": []any{}})
+		writeJSON(w, map[string]any{"items": []any{}, "missingCount": 0})
 		return
 	}
-	items := a.media.List(80)
+	items := a.media.List(120)
+	projs := a.snapshotProjects()
 	type row struct {
 		*media.Item
-		URLs media.URLs `json:"urls"`
+		URLs         media.URLs `json:"urls"`
+		Exists       bool       `json:"exists"`
+		ProjectID    string     `json:"projectId"`
+		ProjectName  string     `json:"projectName"`
+		ProjectColor string     `json:"projectColor"`
 	}
 	out := make([]row, 0, len(items))
+	missingCount := 0
 	for _, it := range items {
-		out = append(out, row{Item: it, URLs: a.media.BuildURLs(it)})
+		_, statErr := os.Stat(it.Path)
+		exists := statErr == nil
+		if !exists {
+			missingCount++
+		}
+		pid, pname, pcol := a.matchMediaProject(it.Path, projs)
+		out = append(out, row{
+			Item:         it,
+			URLs:         a.media.BuildURLs(it),
+			Exists:       exists,
+			ProjectID:    pid,
+			ProjectName:  pname,
+			ProjectColor: pcol,
+		})
 	}
-	writeJSON(w, map[string]any{"items": out})
+	writeJSON(w, map[string]any{"items": out, "missingCount": missingCount})
 }
 
 func (a *Server) handleMediaOpen(w http.ResponseWriter, r *http.Request) {
@@ -543,13 +801,18 @@ func (a *Server) handleMediaOpen(w http.ResponseWriter, r *http.Request) {
 	}
 	var body struct {
 		Token  string `json:"token"`
+		ID     string `json:"id"`
 		Reveal bool   `json:"reveal"`
 	}
 	if err := json.NewDecoder(r.Body).Decode(&body); err != nil {
 		http.Error(w, err.Error(), http.StatusBadRequest)
 		return
 	}
-	it, ok := a.media.Get(body.Token)
+	tok := strings.TrimSpace(body.Token)
+	if tok == "" {
+		tok = strings.TrimSpace(body.ID)
+	}
+	it, ok := a.media.Get(tok)
 	if !ok {
 		http.Error(w, "media item not found or expired", http.StatusNotFound)
 		return
@@ -557,6 +820,10 @@ func (a *Server) handleMediaOpen(w http.ResponseWriter, r *http.Request) {
 	resolved, err := a.guard.ResolvePath(it.Path, false)
 	if err != nil {
 		http.Error(w, err.Error(), http.StatusForbidden)
+		return
+	}
+	if _, err := os.Stat(resolved); err != nil {
+		http.Error(w, "原文件已不存在或已被移动", http.StatusNotFound)
 		return
 	}
 	if err := media.OpenLocalFile(resolved, body.Reveal); err != nil {
@@ -576,14 +843,107 @@ func (a *Server) handleMediaDelete(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	var body struct {
-		Token string `json:"token"`
+		Token      string `json:"token"`
+		ID         string `json:"id"`
+		DeleteFile bool   `json:"deleteFile"`
 	}
 	if err := json.NewDecoder(r.Body).Decode(&body); err != nil {
 		http.Error(w, err.Error(), http.StatusBadRequest)
 		return
 	}
-	a.media.Delete(body.Token)
+	tok := strings.TrimSpace(body.Token)
+	if tok == "" {
+		tok = strings.TrimSpace(body.ID)
+	}
+	if body.DeleteFile {
+		if it, ok := a.media.Get(tok); ok {
+			// Manual admin Recycle Bin delete checks allowedRoots & sensitive paths,
+			// without tripping the AI-only Active Project Workspace Lock.
+			resolved, err := a.guard.ResolvePath(it.Path, false)
+			if err != nil {
+				http.Error(w, err.Error(), http.StatusForbidden)
+				return
+			}
+			if err := media.TrashLocalFile(resolved); err != nil {
+				http.Error(w, err.Error(), http.StatusInternalServerError)
+				return
+			}
+		}
+	}
+	a.media.Delete(tok)
 	writeJSON(w, map[string]any{"ok": true})
+}
+
+func (a *Server) handleMediaDeleteBatch(w http.ResponseWriter, r *http.Request) {
+	if r.Method != http.MethodPost {
+		http.Error(w, "POST required", http.StatusMethodNotAllowed)
+		return
+	}
+	if a.media == nil {
+		http.Error(w, "media store unavailable", http.StatusServiceUnavailable)
+		return
+	}
+	var body struct {
+		Tokens      []string `json:"tokens"`
+		DeleteFiles bool     `json:"deleteFiles"`
+	}
+	if err := json.NewDecoder(r.Body).Decode(&body); err != nil {
+		http.Error(w, err.Error(), http.StatusBadRequest)
+		return
+	}
+	removed := 0
+	trashed := 0
+	errs := []string{}
+	for _, rawTok := range body.Tokens {
+		tok := strings.TrimSpace(rawTok)
+		if tok == "" {
+			continue
+		}
+		if body.DeleteFiles {
+			if it, ok := a.media.Get(tok); ok {
+				// Manual admin Recycle Bin delete checks allowedRoots & sensitive paths,
+				// without tripping the AI-only Active Project Workspace Lock.
+				resolved, err := a.guard.ResolvePath(it.Path, false)
+				if err != nil {
+					errs = append(errs, it.FileName+": "+err.Error())
+					continue
+				}
+				if err := media.TrashLocalFile(resolved); err != nil {
+					errs = append(errs, it.FileName+": "+err.Error())
+					continue
+				}
+				trashed++
+			}
+		}
+		a.media.Delete(tok)
+		removed++
+	}
+	writeJSON(w, map[string]any{
+		"ok":      true,
+		"removed": removed,
+		"trashed": trashed,
+		"errors":  errs,
+	})
+}
+
+func (a *Server) handleMediaPruneMissing(w http.ResponseWriter, r *http.Request) {
+	if r.Method != http.MethodPost {
+		http.Error(w, "POST required", http.StatusMethodNotAllowed)
+		return
+	}
+	if a.media == nil {
+		writeJSON(w, map[string]any{"ok": true, "pruned": 0})
+		return
+	}
+	items := a.media.List(200)
+	pruned := 0
+	for _, it := range items {
+		if _, err := os.Stat(it.Path); err != nil && os.IsNotExist(err) {
+			a.media.Delete(it.Token)
+			pruned++
+		}
+	}
+	writeJSON(w, map[string]any{"ok": true, "pruned": pruned})
 }
 
 func (a *Server) handleSandboxStatus(w http.ResponseWriter, _ *http.Request) {

@@ -23,7 +23,7 @@ import (
 
 const (
 	ServerName    = "Gemini MCP Hub"
-	ServerVersion = "1.4.0"
+	ServerVersion = "2.0.0"
 	ProtocolVer   = "2025-03-26"
 )
 
@@ -71,6 +71,7 @@ type ToolDef struct {
 	Description string          `json:"description"`
 	InputSchema map[string]any  `json:"inputSchema"`
 	Annotations ToolAnnotations `json:"annotations"`
+	IsCustom    bool            `json:"-"`
 	Handler     func(ctx context.Context, args map[string]any) (*ToolResult, error) `json:"-"`
 }
 
@@ -167,10 +168,50 @@ func (s *Server) Register(t *ToolDef) {
 	s.tools[t.Name] = t
 }
 
+func (s *Server) Unregister(name string) bool {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	if _, exists := s.tools[name]; !exists {
+		return false
+	}
+	delete(s.tools, name)
+	for i, n := range s.toolOrder {
+		if n == name {
+			s.toolOrder = append(s.toolOrder[:i], s.toolOrder[i+1:]...)
+			break
+		}
+	}
+	return true
+}
+
+func (s *Server) IsToolDisabled(name string) bool {
+	if s.cfgMgr == nil {
+		return false
+	}
+	for _, d := range s.cfgMgr.Get().DisabledTools {
+		if d == name {
+			return true
+		}
+	}
+	return false
+}
+
 func (s *Server) ToolCount() int {
+	disabled := map[string]bool{}
+	if s.cfgMgr != nil {
+		for _, d := range s.cfgMgr.Get().DisabledTools {
+			disabled[d] = true
+		}
+	}
 	s.mu.RLock()
 	defer s.mu.RUnlock()
-	return len(s.tools)
+	n := 0
+	for name := range s.tools {
+		if !disabled[name] {
+			n++
+		}
+	}
+	return n
 }
 
 func (s *Server) ListTools() []*ToolDef {
@@ -427,6 +468,28 @@ func (s *Server) dispatchRPC(ctx context.Context, req rpcRequest) (*rpcResponse,
 		s.log.Log(logger.LevelInfo, "mcp", "Client initialized session", reqID, time.Since(start).Milliseconds(), map[string]any{
 			"session": sid[:8],
 		})
+		cfg := s.cfgMgr.Get()
+		var instrParts []string
+		if strings.TrimSpace(cfg.DefaultWorkspaceDir) != "" {
+			lockNote := ""
+			if cfg.WorkspaceLock {
+				lockNote = " Write operations outside this directory are BLOCKED by Active Project Workspace Lock."
+			}
+			instrParts = append(instrParts, fmt.Sprintf(
+				"ACTIVE PROJECT WORKSPACE: %s.%s Unless the user explicitly requests a different path, ALL new projects, files, scripts, builds, screenshots, and commands MUST be created and executed inside %s (or use relative paths which automatically resolve inside it). Do NOT use older directories mentioned in past local_memory notes.",
+				cfg.DefaultWorkspaceDir, lockNote, cfg.DefaultWorkspaceDir,
+			))
+		}
+		switch strings.ToLower(cfg.ExecutionMode) {
+		case "turbo":
+			instrParts = append(instrParts, "EXECUTION MODE: TURBO (Full Autonomy). Execute multi-step builds, installs, tests, scripts, edits, and browser verifications end-to-end autonomously using run_pipeline and edit_and_verify WITHOUT stopping to ask routine permission. Only call ask_user_choice when genuinely ambiguous or destructive.")
+		case "confirm":
+			instrParts = append(instrParts, "EXECUTION MODE: CONFIRM. Before executing destructive commands, deleting files, or starting large multi-file refactors, call ask_user_choice to get explicit user confirmation.")
+		default:
+			instrParts = append(instrParts, "EXECUTION MODE: BALANCED. Auto-run safe local builds, tests, reads, and workspace edits; call ask_user_choice when major design forks or risky operations need user input.")
+		}
+		instrParts = append(instrParts, "ANTIGRAVITY-STYLE LIVE UI: For any multi-step task (3+ steps), call update_progress with your ordered step checklist (marking the current step 'in_progress' and finished steps 'done') so the user sees a live collapsible progress card inside Gemini Web. Whenever you want the user to pick between options or confirm a decision, call ask_user_choice to show an interactive clickable choice card inside Gemini Web instead of listing plain-text A/B/C choices.")
+		wsInstr := strings.Join(instrParts, "\n")
 		return &rpcResponse{
 			JSONRPC: "2.0",
 			ID:      req.ID,
@@ -439,6 +502,7 @@ func (s *Server) dispatchRPC(ctx context.Context, req rpcRequest) (*rpcResponse,
 					"name":    ServerName,
 					"version": ServerVersion,
 				},
+				"instructions": wsInstr,
 			},
 		}, sid
 
@@ -452,14 +516,54 @@ func (s *Server) dispatchRPC(ctx context.Context, req rpcRequest) (*rpcResponse,
 		return &rpcResponse{JSONRPC: "2.0", ID: req.ID, Result: map[string]any{}}, ""
 
 	case "tools/list":
+		cfg := s.cfgMgr.Get()
+		wsDir := strings.TrimSpace(cfg.DefaultWorkspaceDir)
+		wsSuffix := ""
+		if wsDir != "" {
+			if cfg.WorkspaceLock {
+				wsSuffix = fmt.Sprintf(" [ACTIVE PROJECT WORKSPACE: %s — writes locked to this folder; relative paths resolve here]", wsDir)
+			} else {
+				wsSuffix = fmt.Sprintf(" [ACTIVE PROJECT WORKSPACE: %s — default folder for new files/commands]", wsDir)
+			}
+		}
+		modeSuffix := ""
+		switch strings.ToLower(cfg.ExecutionMode) {
+		case "turbo":
+			modeSuffix = " [MODE: TURBO — run autonomously without asking routine confirmations]"
+		case "confirm":
+			modeSuffix = " [MODE: CONFIRM — use ask_user_choice before risky/major changes]"
+		}
+		disabled := map[string]bool{}
+		for _, d := range cfg.DisabledTools {
+			disabled[d] = true
+		}
 		s.mu.RLock()
 		list := make([]*ToolDef, 0, len(s.toolOrder))
 		for _, name := range s.toolOrder {
-			list = append(list, s.tools[name])
+			if disabled[name] {
+				continue
+			}
+			orig := s.tools[name]
+			extra := ""
+			if wsSuffix != "" && isWorkspaceAwareTool(name) {
+				extra += wsSuffix
+			}
+			if modeSuffix != "" && isModeAwareTool(name) {
+				extra += modeSuffix
+			}
+			if extra != "" {
+				cp := *orig
+				cp.Description = orig.Description + extra
+				list = append(list, &cp)
+			} else {
+				list = append(list, orig)
+			}
 		}
 		s.mu.RUnlock()
 		s.log.Log(logger.LevelInfo, "mcp", "Listed tools", reqID, time.Since(start).Milliseconds(), map[string]any{
-			"count": len(list),
+			"count":           len(list),
+			"activeWorkspace": wsDir,
+			"executionMode":   cfg.ExecutionMode,
 		})
 		return &rpcResponse{
 			JSONRPC: "2.0",
@@ -501,6 +605,25 @@ func (s *Server) dispatchRPC(ctx context.Context, req rpcRequest) (*rpcResponse,
 	}
 }
 
+func isWorkspaceAwareTool(name string) bool {
+	switch name {
+	case "write_file", "edit_file", "edit_and_verify", "fs_manage",
+		"list_dir", "project_bootstrap", "run_shell", "run_script",
+		"manage_process", "system_inspect", "local_memory", "git_action",
+		"terminal_session", "dispatch_antigravity":
+		return true
+	}
+	return false
+}
+
+func isModeAwareTool(name string) bool {
+	switch name {
+	case "run_shell", "run_script", "run_pipeline", "write_file", "edit_file", "edit_and_verify", "ask_user_choice", "update_progress":
+		return true
+	}
+	return false
+}
+
 func (s *Server) executeTool(ctx context.Context, reqID, name string, args map[string]any) (res *ToolResult) {
 	start := time.Now()
 	s.mu.RLock()
@@ -509,6 +632,10 @@ func (s *Server) executeTool(ctx context.Context, reqID, name string, args map[s
 	if !ok {
 		s.log.Log(logger.LevelWarn, "tool", "Unknown tool requested", reqID, 0, map[string]any{"tool": name})
 		return ErrorResult(fmt.Sprintf("Unknown tool: %s", name))
+	}
+	if s.IsToolDisabled(name) {
+		s.log.Log(logger.LevelWarn, "tool", "Disabled tool blocked", reqID, 0, map[string]any{"tool": name})
+		return ErrorResult(fmt.Sprintf("Tool %q is currently disabled by user settings.", name))
 	}
 
 	defer func() {
