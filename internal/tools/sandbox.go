@@ -125,7 +125,8 @@ func (b *Bundle) handleSandboxDesktop(ctx context.Context, args map[string]any) 
 			return nil, errors.New("no Chrome/Edge executable found on this PC")
 		}
 		profileDir := filepath.Join(b.cfgMgr.DataDir(), "browser-profile")
-		pid, err := b.sandbox.LaunchChrome(bin, profileDir, 9222, strArg(args, "url", "about:blank"))
+		port := cfg.ChromeDebugPort()
+		pid, err := b.sandbox.LaunchChrome(bin, profileDir, port, strArg(args, "url", "about:blank"))
 		if err != nil {
 			return nil, err
 		}
@@ -133,9 +134,9 @@ func (b *Bundle) handleSandboxDesktop(ctx context.Context, args map[string]any) 
 			"ok":        true,
 			"desktop":   `WinSta0\GeminiSandbox`,
 			"pid":       pid,
-			"cdp_port":  9222,
+			"cdp_port":  port,
 			"isolated":  true,
-			"hint":      "Full GPU Chrome is running strictly inside the hidden WinSta0\\GeminiSandbox desktop. Use browser_control normally — it will connect to port 9222 with ZERO foreground window on the user's screen!",
+			"hint":      fmt.Sprintf("Full GPU Chrome is running strictly inside the hidden WinSta0\\GeminiSandbox desktop. Use browser_control normally — it will connect to port %d with ZERO foreground window on the user's screen!", port),
 		}), nil
 
 	case "screenshot":
