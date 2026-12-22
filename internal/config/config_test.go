@@ -1,6 +1,7 @@
 package config
 
 import (
+	"os"
 	"path/filepath"
 	"testing"
 )
@@ -33,5 +34,31 @@ func TestChromeDebugPort(t *testing.T) {
 		if got := (Config{ChromeDebugURL: in}).ChromeDebugPort(); got != want {
 			t.Fatalf("ChromeDebugPort(%q)=%d want %d", in, got, want)
 		}
+	}
+}
+
+func TestDefaultConfigDisablesShell(t *testing.T) {
+	dir := t.TempDir()
+	mgr, err := Load(filepath.Join(dir, "config.json"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	if !mgr.Get().DisableShell {
+		t.Fatalf("DisableShell=false want true for new config")
+	}
+}
+
+func TestExistingDisableShellFalsePreserved(t *testing.T) {
+	dir := t.TempDir()
+	path := filepath.Join(dir, "config.json")
+	if err := os.WriteFile(path, []byte(`{"disableShell": false}`), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	mgr, err := Load(path)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if mgr.Get().DisableShell {
+		t.Fatalf("explicit disableShell=false in existing config was overwritten")
 	}
 }

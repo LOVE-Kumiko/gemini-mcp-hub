@@ -113,6 +113,7 @@ func (b *Bundle) registerFileTools(s *mcp.Server) {
 					"required": []string{"target", "replacement"},
 				},
 			},
+			"replace_all": schemaBool("Replace every occurrence of each target instead of requiring a unique match (default false)"),
 		}, []string{"path"}),
 		Annotations: writeAnnot("Edit file"),
 		Handler:     b.handleEditFile,
@@ -375,6 +376,7 @@ func (b *Bundle) handleEditFile(_ context.Context, args map[string]any) (*mcp.To
 
 	hasCRLF := strings.Contains(string(raw), "\r\n")
 	text := strings.ReplaceAll(string(raw), "\r\n", "\n")
+	replaceAll := boolArg(args, "replace_all", false)
 
 	replacedCount := 0
 	for i, ep := range pairs {
@@ -387,10 +389,14 @@ func (b *Bundle) handleEditFile(_ context.Context, args map[string]any) (*mcp.To
 			return nil, fmt.Errorf("edit[%d] target not found in %s", i, p)
 		}
 		cnt := strings.Count(text, tNorm)
-		if cnt > 1 {
-			return nil, fmt.Errorf("edit[%d] target matched %d times in %s; include more surrounding context to make it unique", i, cnt, p)
+		if cnt > 1 && !replaceAll {
+			return nil, fmt.Errorf("edit[%d] target matched %d times in %s; include more surrounding context to make it unique or set replace_all to true", i, cnt, p)
 		}
-		text = strings.Replace(text, tNorm, rNorm, 1)
+		if replaceAll {
+			text = strings.ReplaceAll(text, tNorm, rNorm)
+		} else {
+			text = strings.Replace(text, tNorm, rNorm, 1)
+		}
 		replacedCount += cnt
 	}
 

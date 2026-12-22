@@ -39,18 +39,19 @@
 - **Sensitive path detection rewritten**: `.ssh`, `.aws`, `.gnupg`, `.kube`, `.azure` matched by path segment; browser credential files cover all profiles plus Linux paths; `.gemini/oauth_creds.json` and `.docker/config.json` stay blocked.
 - **Custom tool constraints**: in read-only mode HTTP tools allow only GET/HEAD and script tools are refused; script working directories must pass the allowlist and exist.
 - **Tighter default workspace**: new configs default to `<baseDir>/workspace` with `AllowedRoots` limited to it (existing `config.json` unaffected).
+- **Shell disabled by default**: new configs set `disableShell: true`; explicit values in existing `config.json` are preserved.
 - **Debug port no longer hardcoded**: parsed from `chromeDebugURL` and shared by `browser_control`, `sandbox_desktop`, and the admin UI.
 
 **Stability**
 
 - **Resource usage**: removed the 24MB memory cap, `SetGCPercent(25)`, and the 2-minute `TrimWorkingSet` cycle.
 - **Worker / tunnel**: fixed streaming bodies on 204/205/304 responses; request bodies over 128KB are chunked (`req_body` / `req_end`, 64MB cap); tunnel disconnects clean up only that connection's pending requests and notify clients with `abort`.
-- **Process & terminal**: killed shell jobs report `exitCode = -1`; terminal sessions drain output after a timeout before accepting the next command; only `timeoutSec <= 0` falls back to 300s; `manage_process` logs append instead of truncate.
-- **File tools**: `edit_file` errors on multiple matches instead of replacing all; `delete_file` errors when the recycle bin fails instead of permanently deleting; `read_file` stops at `end_line`.
+- **Process & terminal**: killed shell jobs report `exitCode = -1`; terminal sessions drain output after a timeout before accepting the next command, and the timeout result includes a `hint` to close the busy session; only `timeoutSec <= 0` falls back to 300s; `manage_process` logs append instead of truncate.
+- **File tools**: `edit_file` errors on multiple matches by default and supports an optional `replace_all` flag (default `false`) for bulk replacement; `delete_file` errors when the recycle bin fails instead of permanently deleting; `read_file` stops at `end_line`.
 
 **Tests**
 
-- Added `internal/admin/admin_security_test.go`, `internal/config/config_test.go`, `internal/mcp/health_test.go`, and `internal/security/security_test.go`.
+- Added `internal/admin/admin_security_test.go`, `internal/config/config_test.go`, `internal/mcp/health_test.go`, `internal/security/security_test.go`, and `internal/tools/files_test.go`.
 - `go build ./...`, `go vet ./...`, `go test ./...`, and `node --check cf-worker/worker.js` all pass.
 
 ---

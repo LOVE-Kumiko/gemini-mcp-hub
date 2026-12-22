@@ -605,11 +605,15 @@ func (b *Bundle) handleTerminalSession(ctx context.Context, args map[string]any)
 				sess.mu.Unlock()
 			}()
 		}
-		return mcp.JSONResult(map[string]any{
+		res := map[string]any{
 			"ok":       !timedOut,
 			"timedOut": timedOut,
 			"output":   strings.Join(out, "\n"),
-		}), nil
+		}
+		if timedOut {
+			res["hint"] = "session is busy waiting for the previous command; call terminal_session with action=close to terminate it, then start a new session"
+		}
+		return mcp.JSONResult(res), nil
 
 	default:
 		return nil, fmt.Errorf("unknown terminal_session action: %s", action)

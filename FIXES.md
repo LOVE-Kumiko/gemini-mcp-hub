@@ -37,6 +37,7 @@
 - 自定义 HTTP 工具在只读模式下只允许 GET/HEAD；脚本类工具在只读模式下直接拒绝执行。
 - 自定义脚本的工作目录必须通过白名单校验（`guard.ResolvePath`）且实际存在。
 - 新配置的默认工作区从用户主目录收紧为 `<baseDir>/workspace`，并自动创建；`AllowedRoots` 只包含这个目录。已存在的 `config.json` 不受影响。
+- 新配置默认关闭终端执行（`disableShell: true`）；已有配置里显式的 `disableShell: false` 保持不变。
 - 浏览器调试端口不再写死 9222：从 `chromeDebugURL` 解析端口（无效回退 9222），`browser_control`、`sandbox_desktop`、管理端新标签统一使用。
 
 ## 稳定性修复
@@ -54,22 +55,23 @@
 ### 进程与终端
 
 - 被终止的 shell 任务 `exitCode` 记为 -1，不再显示 0。
-- 终端会话命令超时后标记 `busy`，排空输出后才允许下一条命令，避免串输出。
+- 终端会话命令超时后标记 `busy`，排空输出后才允许下一条命令，避免串输出；超时返回附带 `hint`，提示用 `close` 结束占用会话再重建。
 - 超时参数 `timeoutSec <= 0` 时才重置为 300 秒；原来小于 5 秒也会被重置。
 - `manage_process` 日志改为追加写入，不再截断旧日志。
 
 ### 文件工具
 
-- `edit_file` 目标出现多次时报错并要求补充上下文，不再全部替换。
+- `edit_file` 目标出现多次时默认报错并要求补充上下文；新增可选 `replace_all`（默认 `false`），设为 `true` 时替换全部匹配。
 - `delete_file` 移入回收站失败时报错，不再回退为永久删除。
 - `read_file` 到 `end_line` 即停止，不再继续遍历整个文件。
 
 ## 新增测试
 
 - `internal/admin/admin_security_test.go`：Origin 校验表驱动测试、跨站策略修改被拒。
-- `internal/config/config_test.go`：默认工作区位置、Chrome 调试端口解析。
+- `internal/config/config_test.go`：默认工作区位置、Chrome 调试端口解析、默认禁用终端且保留已有显式配置。
 - `internal/mcp/health_test.go`：`/health` 不泄露配置。
 - `internal/security/security_test.go`：敏感路径判断、路径解析。
+- `internal/tools/files_test.go`：`edit_file` 的 `replace_all` 行为（默认拒绝多处匹配，开启后全部替换）。
 
 ## 已知保留项
 

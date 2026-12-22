@@ -75,7 +75,7 @@ func DefaultConfig(baseDir string) *Config {
 		AutoApproveWeb:       false,
 		UITheme:              "windchime",
 		ReadOnlyMode:         false,
-		DisableShell:         false,
+		DisableShell:         true,
 		AllowForegroundInput: false,
 		SecretShield:         true,
 		PreventSleep:        false,
