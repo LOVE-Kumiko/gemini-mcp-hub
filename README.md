@@ -18,7 +18,7 @@
 <p>
   <a href="./docs/SKILL-PROMPT.md">Gemini 技能指令模板</a> ·
   <a href="./cf-worker/worker.js">Cloudflare 永久隧道源码</a> ·
-  <a href="https://github.com/shamisen-dev/gemini-mcp-hub/releases">下载 v2.0 最新版</a>
+  <a href="https://github.com/LOVE-Kumiko/gemini-mcp-hub/releases">下载 v2.0.1 最新版</a>
 </p>
 
 </div>
@@ -138,7 +138,7 @@ flowchart LR
 点击下方按钮登录免费 Cloudflare 账号（**无需购买域名**），填写自定义口令（`RELAY_ADMIN_TOKEN`）并部署：
 
 <p>
-  <a href="https://deploy.workers.cloudflare.com/?url=https://github.com/shamisen-dev/gemini-mcp-hub/tree/main/cf-worker" target="_blank">
+  <a href="https://deploy.workers.cloudflare.com/?url=https://github.com/LOVE-Kumiko/gemini-mcp-hub/tree/main/cf-worker" target="_blank">
     <img src="https://deploy.workers.cloudflare.com/button" alt="Deploy to Cloudflare" />
   </a>
 </p>
@@ -146,7 +146,7 @@ flowchart LR
 部署完成后记下你的永久网址（形如 `https://gemini-mcp-relay.<subdomain>.workers.dev`）和刚才填的口令。
 
 ### 第 2 步：下载程序，双击打开自动配置
-1. 前往 [GitHub Releases](https://github.com/shamisen-dev/gemini-mcp-hub/releases) 下载 `gemini-mcp-hub-windows-amd64.exe`（放到固定文件夹，例如 `D:\Tools\gemini-mcp-hub\`）。
+1. 前往 [GitHub Releases](https://github.com/LOVE-Kumiko/gemini-mcp-hub/releases) 下载 `gemini-mcp-hub-windows-amd64.exe`（放到固定文件夹，例如 `D:\Tools\gemini-mcp-hub\`）。
 2. **直接双击运行**——自动藏进右下角系统托盘并打开本机控制台（`http://127.0.0.1:28791`）：
    - 填入第 1 步的 Cloudflare 网址和口令，保存连接；
    - 在右上角 **「偏好与安全」** 打开 **「开机自动启动」** 并添加常用项目文件夹；

@@ -18,7 +18,7 @@
 <p>
   <a href="./docs/SKILL-PROMPT.md">Recommended Gemini Skill Prompt</a> ·
   <a href="./cf-worker/worker.js">Cloudflare Worker Relay</a> ·
-  <a href="https://github.com/shamisen-dev/gemini-mcp-hub/releases">Download v2.0 Releases</a>
+  <a href="https://github.com/LOVE-Kumiko/gemini-mcp-hub/releases">Download v2.0.1 Releases</a>
 </p>
 
 </div>
@@ -111,7 +111,7 @@ flowchart LR
 Click below, sign in to your free Cloudflare account (**no custom domain needed**), enter a token for `RELAY_ADMIN_TOKEN`, and click **Deploy**:
 
 <p>
-  <a href="https://deploy.workers.cloudflare.com/?url=https://github.com/shamisen-dev/gemini-mcp-hub/tree/main/cf-worker" target="_blank">
+  <a href="https://deploy.workers.cloudflare.com/?url=https://github.com/LOVE-Kumiko/gemini-mcp-hub/tree/main/cf-worker" target="_blank">
     <img src="https://deploy.workers.cloudflare.com/button" alt="Deploy to Cloudflare" />
   </a>
 </p>
@@ -119,7 +119,7 @@ Click below, sign in to your free Cloudflare account (**no custom domain needed*
 Copy your permanent URL (e.g. `https://gemini-mcp-relay.<your-subdomain>.workers.dev`) and the token you chose.
 
 ### Step 2: Download & Double-Click `gemini-mcp-hub-windows-amd64.exe`
-1. Download `gemini-mcp-hub-windows-amd64.exe` from [GitHub Releases](https://github.com/shamisen-dev/gemini-mcp-hub/releases) into a permanent folder (e.g. `D:\Tools\gemini-mcp-hub\`).
+1. Download `gemini-mcp-hub-windows-amd64.exe` from [GitHub Releases](https://github.com/LOVE-Kumiko/gemini-mcp-hub/releases) into a permanent folder (e.g. `D:\Tools\gemini-mcp-hub\`).
 2. **Double-click it** — it starts silently in the Windows System Tray (no console window) and opens the local dashboard (`http://127.0.0.1:28791`):
    - Enter your Cloudflare relay URL & token and connect.
    - Open **Preferences & Security** to enable **Start on Windows Login** and register your project folders.
