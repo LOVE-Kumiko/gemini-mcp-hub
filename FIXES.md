@@ -1,0 +1,76 @@
+# gemini-mcp-hub 修复说明
+
+本分支（`fix/security-harden`）基于上游 `shamisen-dev/gemini-mcp-hub` 的 `main`，修复了一批安全与稳定性问题。改动涉及 18 个文件（+559 / −142），并新增 4 个测试文件。
+
+- 分支：`fix/security-harden`
+- 提交：`55145c8` — `fix: harden admin API, tunnel and tool safety`
+- 验证：`go build ./...`、`go vet ./...`、`go test ./...`、`node --check cf-worker/worker.js` 全部通过
+
+## 安全修复
+
+### 管理接口跨域防护
+
+- 新增 `isAllowedAdminOrigin`（`internal/admin/admin.go`）：管理 API 对跨站浏览器请求返回 403。
+  - 同源 `http(s)://` 请求（Host 严格相等）放行；
+  - 内置扩展 `chrome-extension://` 放行；
+  - 无 `Origin` 的 GET/HEAD（顶层导航、iframe 嵌入）放行——这些请求不改变状态，且响应不带 CORS 头，跨源不可读；
+  - 无 `Origin` 的写请求若 `Sec-Fetch-Site` 为 `cross-site`，或 `Referer` 主机不匹配，拒绝；
+  - 命令行工具等非浏览器客户端（无 Origin / Sec-Fetch-Site / Referer）照常可用。
+- 删除通配 CORS：`/api/live/state`、`/api/live/tasks` 与项目扩展接口不再返回 `Access-Control-Allow-Origin: *`；扩展通过 `host_permissions` 访问，不依赖它。
+- `/live` WebSocket 的 `CheckOrigin` 改用同一校验，修复原先前缀匹配 `http://127.0.0.1` 被 `http://127.0.0.1.evil.com` 绕过的问题。
+
+### 隧道
+
+- 管理端保存的隧道地址只接受 `https://`，拒绝 `http://`、`ws://` 以及带用户名密码的 URL。
+- Worker 在隧道断开时只清理该连接上挂起的请求（`failPendingForSocket`），避免旧连接残留请求卡住。
+
+### 信息暴露
+
+- `/health` 只返回 `ok`、`service`、`name`、`version`、`runtime`、`uptimeSec`、`toolCount`；不再暴露 `readOnlyMode`、`disableShell`、`allowedRoots`、`adminPort` 及扩展字段。
+- 敏感路径识别重写（`internal/security/security.go`）：
+  - `.ssh`、`.aws`、`.gnupg`、`.kube`、`.azure` 按路径段精确匹配（原来按片段包含，目录本身能漏过，且容易误伤）；
+  - 浏览器数据覆盖所有 profile 的 `Login Data`、`Login Data For Account`、`Cookies`、`Local State`、`Web Data`、`logins.json`、`key4.db`、`cookies.sqlite`，并补充 Linux 路径（Chrome / Edge / Brave / Firefox）；
+  - 仍阻止 `.gemini/oauth_creds.json`、`.docker/config.json`。
+
+### 自定义工具与工作区
+
+- 自定义 HTTP 工具在只读模式下只允许 GET/HEAD；脚本类工具在只读模式下直接拒绝执行。
+- 自定义脚本的工作目录必须通过白名单校验（`guard.ResolvePath`）且实际存在。
+- 新配置的默认工作区从用户主目录收紧为 `<baseDir>/workspace`，并自动创建；`AllowedRoots` 只包含这个目录。已存在的 `config.json` 不受影响。
+- 浏览器调试端口不再写死 9222：从 `chromeDebugURL` 解析端口（无效回退 9222），`browser_control`、`sandbox_desktop`、管理端新标签统一使用。
+
+## 稳定性修复
+
+### 资源占用
+
+- 移除 24MB 内存硬限制、`SetGCPercent(25)` 和每 2 分钟一次的 `FreeOSMemory` / `TrimWorkingSet`（`cmd/mcp-hub/main.go`），避免频繁 GC 与卡顿。
+
+### Cloudflare Worker / 隧道
+
+- 修复 204、205、304 响应带流式 body 导致异常的问题。
+- 请求体大于 128KB 时分块传输（`req` 标记 `chunked` → 多个 `req_body` → `req_end`），客户端拼装后转发；单请求体上限 64MB。
+- 隧道发送失败时清理挂起请求，并通知客户端 `abort`。
+
+### 进程与终端
+
+- 被终止的 shell 任务 `exitCode` 记为 -1，不再显示 0。
+- 终端会话命令超时后标记 `busy`，排空输出后才允许下一条命令，避免串输出。
+- 超时参数 `timeoutSec <= 0` 时才重置为 300 秒；原来小于 5 秒也会被重置。
+- `manage_process` 日志改为追加写入，不再截断旧日志。
+
+### 文件工具
+
+- `edit_file` 目标出现多次时报错并要求补充上下文，不再全部替换。
+- `delete_file` 移入回收站失败时报错，不再回退为永久删除。
+- `read_file` 到 `end_line` 即停止，不再继续遍历整个文件。
+
+## 新增测试
+
+- `internal/admin/admin_security_test.go`：Origin 校验表驱动测试、跨站策略修改被拒。
+- `internal/config/config_test.go`：默认工作区位置、Chrome 调试端口解析。
+- `internal/mcp/health_test.go`：`/health` 不泄露配置。
+- `internal/security/security_test.go`：敏感路径判断、路径解析。
+
+## 已知保留项
+
+- MCP 端点本身仍保留 `Access-Control-Allow-Origin: *`：远程 MCP 客户端需要，且该路径由随机 `secretPath` 保护。
