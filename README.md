@@ -84,12 +84,12 @@
 ```mermaid
 flowchart LR
   G["Gemini 网页 / 桌面 / 手机端<br/>+ 悬浮项目工作区扩展"] -- "HTTPS MCP (Streamable HTTP POST)" --> CF["Cloudflare Workers + SQLite Durable Object<br/>永久固定 *.workers.dev"]
-  CF <-- "常驻 WSS 加密隧道 (15s 心跳 / 休眠秒连)" --> HUB["gemini-mcp-hub.exe (单进程 Go 原生)<br/>127.0.0.1:28790"]
+  CF <-- "常驻 WSS 加密隧道 (15s 心跳 / 休眠秒连)" --> HUB["gemini-mcp-hub.exe (单进程 Go 原生)"]
   HUB --> T1["文件 / 搜索 / 回滚 & Git"]
   HUB --> T2["静默后台 Shell / 持久终端 / 自定义工具"]
   HUB --> T3["内核隔离桌面 / 后台 UIA / 媒体自检画廊"]
   HUB --> T4["无头 & 沙盒浏览器 CDP Set-of-Mark"]
-  HUB --> UI["仅本机控制台 127.0.0.1:28791<br/>7 套动效主题 + /live 实时画面 + 托盘"]
+  HUB --> UI["仅本机控制台<br/>7 套动效主题 + /live 实时画面 + 托盘"]
 ```
 
 ---
@@ -160,7 +160,7 @@ go build -trimpath -ldflags="-s -w -H=windowsgui" -o gemini-mcp-hub.exe ./cmd/mc
 
 - **严格目录白名单 + 活跃项目写入锁**：默认拦截 `allowedRoots` 以外的路径、符号链接逃逸、UNC/设备前缀（`\\?\`）及 NTFS 备用数据流（`::$DATA`）；开启写入锁后 AI 仅能在当前活跃项目目录内新建与修改文件。
 - **敏感目录硬拦截 + 输出脱敏**：硬编码禁止读写 `.ssh`、`.aws`、`.gnupg`、浏览器凭证数据库及自身 `config.json`；内置 Secret Shield 自动脱敏常见 API Key、Token 与私钥。
-- **控制台严格回环隔离**：`:28791` 仅监听 `127.0.0.1` 并校验 `Host`，绝不暴露到公网隧道；支持一键切换只读守护、禁用终端、逐项工具开关及密钥重置。
+- **控制台严格回环隔离**：仅监听本机回环地址并校验 `Host`，绝不暴露到公网隧道；支持一键切换只读守护、禁用终端、逐项工具开关及密钥重置。
 
 ---
 

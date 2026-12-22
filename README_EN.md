@@ -71,12 +71,12 @@
 ```mermaid
 flowchart LR
   G["Gemini Web / Desktop / Mobile<br/>+ Floating Project Workspace Extension"] -- "HTTPS MCP (Streamable HTTP POST)" --> CF["Cloudflare Workers + SQLite Durable Object<br/>Permanent *.workers.dev"]
-  CF <-- "Persistent WSS Tunnel (15s ping / instant wake reconnect)" --> HUB["gemini-mcp-hub.exe (Single Native Go Process)<br/>127.0.0.1:28790"]
+  CF <-- "Persistent WSS Tunnel (15s ping / instant wake reconnect)" --> HUB["gemini-mcp-hub.exe (Single Native Go Process)"]
   HUB --> T1["Files / Parallel Search / Checkpoints & Git"]
   HUB --> T2["Auto-Background Shell / Persistent Terminal / Custom Tools"]
   HUB --> T3["Isolated Sandbox Desktop / Background UIA / Media Gallery"]
   HUB --> T4["Headless & Sandbox Browser CDP Set-of-Mark"]
-  HUB --> UI["Loopback Dashboard 127.0.0.1:28791<br/>7 Animated Themes + /live Monitor + System Tray"]
+  HUB --> UI["Loopback Dashboard<br/>7 Animated Themes + /live Monitor + System Tray"]
 ```
 
 ---
@@ -129,7 +129,7 @@ go build -trimpath -ldflags="-s -w -H=windowsgui" -o gemini-mcp-hub.exe ./cmd/mc
 
 - **Strict Directory Whitelist & Active Workspace Write Lock**: Blocks paths outside `allowedRoots`, symlink escapes, UNC/device prefixes (`\\?\`), and NTFS Alternate Data Streams (`::$DATA`). With Workspace Write Lock enabled, AI writes are strictly confined to the active project folder.
 - **Sensitive Path Protection & Secret Shield**: Hard-blocks `.ssh`, `.aws`, `.gnupg`, browser credential databases, and `config.json`; automatically redacts API keys, tokens, and private keys in tool outputs and logs.
-- **Loopback-Only Dashboard**: `:28791` binds strictly to `127.0.0.1` with `Host` validation and is never exposed through the tunnel. Includes Read-Only Mode, Disable Shell, per-tool enable/disable switches, and 2-click Secret URL Rotation.
+- **Loopback-Only Dashboard**: binds strictly to loopback with `Host` validation and is never exposed through the tunnel. Includes Read-Only Mode, Disable Shell, per-tool enable/disable switches, and 2-click Secret URL Rotation.
 
 ---
 
