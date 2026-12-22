@@ -18,7 +18,7 @@
 <p>
   <a href="./docs/SKILL-PROMPT.md">Gemini 技能指令模板</a> ·
   <a href="./cf-worker/worker.js">Cloudflare 永久隧道源码</a> ·
-  <a href="https://github.com/LOVE-Kumiko/gemini-mcp-hub/releases">下载 v2.0.1 最新版</a>
+  <a href="https://github.com/LOVE-Kumiko/gemini-mcp-hub/releases">下载 v2.0.2 最新版</a>
 </p>
 
 </div>

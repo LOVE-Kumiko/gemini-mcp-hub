@@ -18,7 +18,7 @@
 <p>
   <a href="./docs/SKILL-PROMPT.md">Recommended Gemini Skill Prompt</a> ·
   <a href="./cf-worker/worker.js">Cloudflare Worker Relay</a> ·
-  <a href="https://github.com/LOVE-Kumiko/gemini-mcp-hub/releases">Download v2.0.1 Releases</a>
+  <a href="https://github.com/LOVE-Kumiko/gemini-mcp-hub/releases">Download v2.0.2 Releases</a>
 </p>
 
 </div>
