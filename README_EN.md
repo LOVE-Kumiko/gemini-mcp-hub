@@ -6,7 +6,7 @@
 
 <img src="./internal/admin/gemini-chan.png" width="108" height="108" alt="Gemini MCP Hub" />
 
-# Gemini MCP Hub v2.0
+# Gemini MCP Hub v2.0.2
 
 **Zero-Dependency Go Single-Binary MCP Server — Give Gemini Web, Desktop & Mobile Full Local Dev & Zero-Interference Computer Use on Windows**
 
@@ -25,48 +25,25 @@
 
 ---
 
-> **Security & stability fixes**: this repository includes a batch of security and stability fixes on top of v2.0 (commit `55145c8`, 18 files +559 / −142, 4 new test files). Full notes: [FIXES.md](./FIXES.md).
+> **Security & stability fixes**: this repository includes security and stability fixes on top of v2.0, current version v2.0.2. Full notes: [FIXES.md](./FIXES.md).
 
 ### Fix Summary
 
-**Security**
+- **Security**: same-origin checks for admin APIs and `/live`, wildcard CORS removed, tunnel URL must be `https://`, `/health` minimized, sensitive path detection rewritten, custom tool and read-only constraints, tighter default workspace, shell disabled by default (`disableShell: true`).
+- **Stability**: removed the 24MB memory cap and frequent GC/`TrimWorkingSet`; fixed Worker streaming responses and chunked request bodies; terminal timeouts drain output and include a `close` hint; `edit_file` adds optional `replace_all` (default `false`); `delete_file` errors when the recycle bin fails; `read_file` stops at `end_line`.
+- **Tests**: 5 new test files; `go build ./...`, `go vet ./...`, `go test ./...`, and `node --check cf-worker/worker.js` all pass.
 
-- **Admin API cross-origin protection**: new `isAllowedAdminOrigin` returns 403 for cross-site browser requests; same-origin requests and the bundled extension are allowed, while CLI clients keep working.
-- **Wildcard CORS removed**: `/api/live/state`, `/api/live/tasks`, and project extension endpoints no longer send `Access-Control-Allow-Origin: *`.
-- **`/live` WebSocket origin check**: `CheckOrigin` now uses the same validation, closing the `http://127.0.0.1.evil.com` prefix bypass.
-- **Tunnel URL validation**: only `https://` is accepted; `http://`, `ws://`, and URLs with credentials are rejected.
-- **`/health` minimized**: only `ok`, `service`, `name`, `version`, `runtime`, `uptimeSec`, `toolCount` are returned — no read-only mode, shell-disable flag, allowed roots, or admin port.
-- **Sensitive path detection rewritten**: `.ssh`, `.aws`, `.gnupg`, `.kube`, `.azure` matched by path segment; browser credential files cover all profiles plus Linux paths; `.gemini/oauth_creds.json` and `.docker/config.json` stay blocked.
-- **Custom tool constraints**: in read-only mode HTTP tools allow only GET/HEAD and script tools are refused; script working directories must pass the allowlist and exist.
-- **Tighter default workspace**: new configs default to `<baseDir>/workspace` with `AllowedRoots` limited to it (existing `config.json` unaffected).
-- **Shell disabled by default**: new configs set `disableShell: true`; explicit values in existing `config.json` are preserved.
-- **Debug port no longer hardcoded**: parsed from `chromeDebugURL` and shared by `browser_control`, `sandbox_desktop`, and the admin UI.
-
-**Stability**
-
-- **Resource usage**: removed the 24MB memory cap, `SetGCPercent(25)`, and the 2-minute `TrimWorkingSet` cycle.
-- **Worker / tunnel**: fixed streaming bodies on 204/205/304 responses; request bodies over 128KB are chunked (`req_body` / `req_end`, 64MB cap); tunnel disconnects clean up only that connection's pending requests and notify clients with `abort`.
-- **Process & terminal**: killed shell jobs report `exitCode = -1`; terminal sessions drain output after a timeout before accepting the next command, and the timeout result includes a `hint` to close the busy session; only `timeoutSec <= 0` falls back to 300s; `manage_process` logs append instead of truncate.
-- **File tools**: `edit_file` errors on multiple matches by default and supports an optional `replace_all` flag (default `false`) for bulk replacement; `delete_file` errors when the recycle bin fails instead of permanently deleting; `read_file` stops at `end_line`.
-
-**Tests**
-
-- Added `internal/admin/admin_security_test.go`, `internal/config/config_test.go`, `internal/mcp/health_test.go`, `internal/security/security_test.go`, and `internal/tools/files_test.go`.
-- `go build ./...`, `go vet ./...`, `go test ./...`, and `node --check cf-worker/worker.js` all pass.
-
----
-
-## v2.0 Visual Showcase
+## Visual Showcase
 
 > Runs strictly on loopback `http://127.0.0.1:28791` (left-click the Windows system tray icon to open), featuring **7 bright, animated themes** synced live across the Dashboard, `/live` monitor, and the Gemini Web companion extension.
 
 <p align="center">
-  <img src="./docs/screenshots/dashboard-windchime.png" alt="Gemini MCP Hub v2.0 - Summer Windchime Theme" width="100%" />
+  <img src="./docs/screenshots/dashboard-windchime.png" alt="Gemini MCP Hub - Summer Windchime Theme" width="100%" />
 </p>
 
 | Coastal Station Theme & Permanent Relay Status | Floating Gemini Web Project Workspace & Live Progress Card |
 | :---: | :---: |
-| <img src="./docs/screenshots/dashboard-station.png" alt="Gemini MCP Hub v2.0 - Coastal Station Theme" width="100%" /> | <img src="./docs/screenshots/gemini-sidebar.png" alt="Floating Gemini Web Project Sidebar and Live Progress Card" width="100%" /> |
+| <img src="./docs/screenshots/dashboard-station.png" alt="Gemini MCP Hub - Coastal Station Theme" width="100%" /> | <img src="./docs/screenshots/gemini-sidebar.png" alt="Floating Gemini Web Project Sidebar and Live Progress Card" width="100%" /> |
 
 | Project-Classified Media Gallery (Batch Recycle Bin / Compare) | Native Tool Toggles & Custom MCP Tool Studio |
 | :---: | :---: |
@@ -78,7 +55,7 @@
 
 ---
 
-## What's New in v2.0
+## Core Features
 
 - **7 Bright Animated Themes & Theme-Matched Motion System**: Complete UI redesign across Dashboard, `/live`, media viewer, and Chrome/Edge sidebar with 7 selectable daylight themes, custom theme transition curtains, sliding navigation indicator, 60fps pointer-reactive ambient canvas physics, and theme-matched delete exit animations (`prefers-reduced-motion` aware).
 - **Floating Capsule Project Workspace for Gemini Web (`chrome-extension/`)**: Organize Gemini conversations into local project folders right beside Gemini Web; click `+` to open a new chat directly in Tasks mode and auto-file it into the project; switching projects automatically syncs the active local workspace with optional **Active Workspace Write Lock**.

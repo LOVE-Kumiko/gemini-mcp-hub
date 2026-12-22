@@ -6,7 +6,7 @@
 
 <img src="./internal/admin/gemini-chan.png" width="108" height="108" alt="Gemini MCP Hub" />
 
-# Gemini MCP Hub v2.02
+# Gemini MCP Hub v2.0.2
 
 **零依赖 Go 原生单文件 · 让网页版 / 桌面端 / 手机端 Gemini 拥有本机全能开发与零打扰 Computer Use 能力**
 
@@ -25,46 +25,25 @@
 
 ---
 
-> **修复说明**：本仓库在 v2.0 基础上合入了一批安全与稳定性修复（提交 `55145c8`，18 个文件 +559 / −142，新增 4 个测试文件）。完整说明见 [FIXES.md](./FIXES.md)。
+> **修复说明**：本仓库在 v2.0 基础上合入了安全与稳定性修复，当前版本 v2.0.2。完整说明见 [FIXES.md](./FIXES.md)。
 
-### 本次修复摘要
+### 修复摘要
 
-**安全**
+- **安全**：管理接口与 `/live` 增加同源校验、去掉通配 CORS、隧道地址强制 `https://`、`/health` 信息收敛、敏感路径识别重写、自定义工具与只读模式约束、默认工作区收紧、默认关闭终端执行（`disableShell: true`）。
+- **稳定性**：移除 24MB 内存硬限制与频繁 GC/`TrimWorkingSet`；修复 Worker 流式响应与分块请求；终端超时排空并附带 `close` 提示；`edit_file` 新增 `replace_all`（默认 `false`）；`delete_file` 回收站失败即报错；`read_file` 到 `end_line` 即停。
+- **测试**：新增 5 个测试文件；`go build ./...`、`go vet ./...`、`go test ./...`、`node --check cf-worker/worker.js` 全部通过。
 
-- **管理接口跨域防护**：新增 `isAllowedAdminOrigin`，跨站浏览器请求返回 403；同源请求与内置扩展放行，命令行等非浏览器客户端照常可用。
-- **去掉通配 CORS**：`/api/live/state`、`/api/live/tasks` 与项目扩展接口不再返回 `Access-Control-Allow-Origin: *`。
-- **`/live` WebSocket 来源校验**：`CheckOrigin` 改用同一校验，修复 `http://127.0.0.1.evil.com` 前缀绕过。
-- **隧道地址校验**：只接受 `https://`，拒绝 `http://`、`ws://` 与带用户名密码的 URL。
-- **`/health` 信息收敛**：只返回 `ok`、`service`、`name`、`version`、`runtime`、`uptimeSec`、`toolCount`，不再泄露只读模式、禁用终端、允许目录、管理端口等配置。
-- **敏感路径识别重写**：`.ssh`、`.aws`、`.gnupg`、`.kube`、`.azure` 按路径段精确匹配；浏览器凭证文件覆盖全部 profile 并补充 Linux 路径；仍阻止 `.gemini/oauth_creds.json` 与 `.docker/config.json`。
-- **自定义工具约束**：只读模式下 HTTP 工具只允许 GET/HEAD，脚本工具拒绝执行；脚本工作目录必须通过白名单校验且实际存在。
-- **默认工作区收紧**：新配置的默认工作区从用户主目录改为 `<baseDir>/workspace`，`AllowedRoots` 只包含该目录（已有 `config.json` 不受影响）。
-- **默认关闭终端执行**：新配置 `disableShell: true`；已有 `config.json` 里的显式值不变。
-- **调试端口不再写死**：从 `chromeDebugURL` 解析端口，`browser_control`、`sandbox_desktop` 与管理端统一使用。
-
-**稳定性**
-
-- **资源占用**：移除 24MB 内存硬限制、`SetGCPercent(25)` 与每 2 分钟一次的 `TrimWorkingSet`，避免频繁 GC 与卡顿。
-- **Worker / 隧道**：修复 204/205/304 响应带流式 body 的异常；大于 128KB 的请求体分块传输（`req_body` / `req_end`，单请求上限 64MB）；隧道断开时只清理本连接的挂起请求并通知客户端 `abort`。
-- **进程与终端**：被终止的 shell 任务 `exitCode` 记为 -1；终端命令超时后等输出排空再允许下一条，并在超时返回里附带 `hint` 提示用 `close` 结束占用会话；`timeoutSec <= 0` 才回退 300 秒；`manage_process` 日志改为追加写入。
-- **文件工具**：`edit_file` 多处匹配时默认报错并要求补充上下文，新增可选 `replace_all`（默认 `false`）用于批量替换；`delete_file` 移入回收站失败时报错，不再回退永久删除；`read_file` 到 `end_line` 即停止。
-
-**测试**
-
-- 新增 `internal/admin/admin_security_test.go`、`internal/config/config_test.go`、`internal/mcp/health_test.go`、`internal/security/security_test.go`、`internal/tools/files_test.go`。
-- `go build ./...`、`go vet ./...`、`go test ./...`、`node --check cf-worker/worker.js` 全部通过。
-
-## v2.0 界面与核心升级预览
+## 界面预览
 
 > 仅监听本机回环地址 `http://127.0.0.1:28791`（单击任务栏托盘图标即开），内置 **7 套零黑紫明亮风格主题**（仲夏风铃 / 浮世晴川 / 白昼谐波 / 翡翠花窗 / 晴蓝漫画 / 弹珠汽水 / 碧海车站），并实时联动主控制台、后台画面与 Gemini 网页侧栏。
 
 <p align="center">
-  <img src="./docs/screenshots/dashboard-windchime.png" alt="Gemini MCP Hub v2.0 主舞台 - 仲夏风铃主题" width="100%" />
+  <img src="./docs/screenshots/dashboard-windchime.png" alt="Gemini MCP Hub 主舞台 - 仲夏风铃主题" width="100%" />
 </p>
 
 | 碧海车站主题 & 永久隧道直达状态 | Gemini 网页悬浮项目工作区 & 实时任务进度卡 |
 | :---: | :---: |
-| <img src="./docs/screenshots/dashboard-station.png" alt="Gemini MCP Hub v2.0 - 碧海车站主题" width="100%" /> | <img src="./docs/screenshots/gemini-sidebar.png" alt="Gemini 网页版悬浮项目工作区与实时进度卡" width="100%" /> |
+| <img src="./docs/screenshots/dashboard-station.png" alt="Gemini MCP Hub - 碧海车站主题" width="100%" /> | <img src="./docs/screenshots/gemini-sidebar.png" alt="Gemini 网页版悬浮项目工作区与实时进度卡" width="100%" /> |
 
 | 按项目分类的媒体产物画廊（支持批量回收站 / 双图对比） | 原生工具开关 & 自定义 MCP 工具工作室 |
 | :---: | :---: |
@@ -76,7 +55,7 @@
 
 ---
 
-## v2.0 有哪些重磅进化？
+## 核心特性
 
 - **7 套明亮风格与专属物理动效系统**：彻底重构所有界面，提供「仲夏风铃 / 浮世晴川 / 白昼谐波 / 翡翠花窗 / 晴蓝漫画 / 弹珠汽水 / 碧海车站」7 套实时切换主题，附带主题专属过场幕布、顶部独立滑动指示条、60fps 低占用鼠标微交互画布与分主题删除退场动画。
 - **Gemini 网页悬浮胶囊项目工作区（`chrome-extension/`）**：在 `gemini.google.com` 左侧自然悬浮，像 IDE 一样按本地项目文件夹归类历史对话；点 `+` 直接开启「任务」模式并自动归档；切换项目自动联动本地工作目录并可选**写入锁定**，防止 AI 误改其他项目文件。
@@ -89,7 +68,7 @@
 
 ## 与传统方案对比
 
-| 特性 | 传统脚本 / Node 桥接方案 | **Gemini MCP Hub v2.0 (Go Native)** |
+| 特性 | 传统脚本 / Node 桥接方案 | **Gemini MCP Hub (Go Native)** |
 | :--- | :--- | :--- |
 | **部署体积** | 60–150 MB（含运行时、`node_modules`、`cloudflared`） | **~9.7 MB 单文件 `.exe`，零外部依赖** |
 | **常驻进程** | 2–3 个进程，占用 40–150 MB 内存 | **1 个原生进程，待机 < 2 MB / 活跃 ~6 MB** |
