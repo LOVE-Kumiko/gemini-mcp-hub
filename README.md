@@ -25,7 +25,33 @@
 
 ---
 
-> **修复说明**：本分支（`fix/security-harden`）包含一批安全与稳定性修复——管理接口跨域防护、隧道与文件工具安全加固、Worker 分块传输、进程/终端修复等，详见 [FIXES.md](./FIXES.md)。
+> **修复说明**：本仓库在 v2.0 基础上合入了一批安全与稳定性修复（提交 `55145c8`，18 个文件 +559 / −142，新增 4 个测试文件）。完整说明见 [FIXES.md](./FIXES.md)。
+
+### 本次修复摘要
+
+**安全**
+
+- **管理接口跨域防护**：新增 `isAllowedAdminOrigin`，跨站浏览器请求返回 403；同源请求与内置扩展放行，命令行等非浏览器客户端照常可用。
+- **去掉通配 CORS**：`/api/live/state`、`/api/live/tasks` 与项目扩展接口不再返回 `Access-Control-Allow-Origin: *`。
+- **`/live` WebSocket 来源校验**：`CheckOrigin` 改用同一校验，修复 `http://127.0.0.1.evil.com` 前缀绕过。
+- **隧道地址校验**：只接受 `https://`，拒绝 `http://`、`ws://` 与带用户名密码的 URL。
+- **`/health` 信息收敛**：只返回 `ok`、`service`、`name`、`version`、`runtime`、`uptimeSec`、`toolCount`，不再泄露只读模式、禁用终端、允许目录、管理端口等配置。
+- **敏感路径识别重写**：`.ssh`、`.aws`、`.gnupg`、`.kube`、`.azure` 按路径段精确匹配；浏览器凭证文件覆盖全部 profile 并补充 Linux 路径；仍阻止 `.gemini/oauth_creds.json` 与 `.docker/config.json`。
+- **自定义工具约束**：只读模式下 HTTP 工具只允许 GET/HEAD，脚本工具拒绝执行；脚本工作目录必须通过白名单校验且实际存在。
+- **默认工作区收紧**：新配置的默认工作区从用户主目录改为 `<baseDir>/workspace`，`AllowedRoots` 只包含该目录（已有 `config.json` 不受影响）。
+- **调试端口不再写死**：从 `chromeDebugURL` 解析端口，`browser_control`、`sandbox_desktop` 与管理端统一使用。
+
+**稳定性**
+
+- **资源占用**：移除 24MB 内存硬限制、`SetGCPercent(25)` 与每 2 分钟一次的 `TrimWorkingSet`，避免频繁 GC 与卡顿。
+- **Worker / 隧道**：修复 204/205/304 响应带流式 body 的异常；大于 128KB 的请求体分块传输（`req_body` / `req_end`，单请求上限 64MB）；隧道断开时只清理本连接的挂起请求并通知客户端 `abort`。
+- **进程与终端**：被终止的 shell 任务 `exitCode` 记为 -1；终端命令超时后等输出排空再允许下一条；`timeoutSec <= 0` 才回退 300 秒；`manage_process` 日志改为追加写入。
+- **文件工具**：`edit_file` 多处匹配时报错并要求补充上下文；`delete_file` 移入回收站失败时报错，不再回退永久删除；`read_file` 到 `end_line` 即停止。
+
+**测试**
+
+- 新增 `internal/admin/admin_security_test.go`、`internal/config/config_test.go`、`internal/mcp/health_test.go`、`internal/security/security_test.go`。
+- `go build ./...`、`go vet ./...`、`go test ./...`、`node --check cf-worker/worker.js` 全部通过。
 
 ## v2.0 界面与核心升级预览
 

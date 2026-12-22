@@ -25,6 +25,36 @@
 
 ---
 
+> **Security & stability fixes**: this repository includes a batch of security and stability fixes on top of v2.0 (commit `55145c8`, 18 files +559 / −142, 4 new test files). Full notes: [FIXES.md](./FIXES.md).
+
+### Fix Summary
+
+**Security**
+
+- **Admin API cross-origin protection**: new `isAllowedAdminOrigin` returns 403 for cross-site browser requests; same-origin requests and the bundled extension are allowed, while CLI clients keep working.
+- **Wildcard CORS removed**: `/api/live/state`, `/api/live/tasks`, and project extension endpoints no longer send `Access-Control-Allow-Origin: *`.
+- **`/live` WebSocket origin check**: `CheckOrigin` now uses the same validation, closing the `http://127.0.0.1.evil.com` prefix bypass.
+- **Tunnel URL validation**: only `https://` is accepted; `http://`, `ws://`, and URLs with credentials are rejected.
+- **`/health` minimized**: only `ok`, `service`, `name`, `version`, `runtime`, `uptimeSec`, `toolCount` are returned — no read-only mode, shell-disable flag, allowed roots, or admin port.
+- **Sensitive path detection rewritten**: `.ssh`, `.aws`, `.gnupg`, `.kube`, `.azure` matched by path segment; browser credential files cover all profiles plus Linux paths; `.gemini/oauth_creds.json` and `.docker/config.json` stay blocked.
+- **Custom tool constraints**: in read-only mode HTTP tools allow only GET/HEAD and script tools are refused; script working directories must pass the allowlist and exist.
+- **Tighter default workspace**: new configs default to `<baseDir>/workspace` with `AllowedRoots` limited to it (existing `config.json` unaffected).
+- **Debug port no longer hardcoded**: parsed from `chromeDebugURL` and shared by `browser_control`, `sandbox_desktop`, and the admin UI.
+
+**Stability**
+
+- **Resource usage**: removed the 24MB memory cap, `SetGCPercent(25)`, and the 2-minute `TrimWorkingSet` cycle.
+- **Worker / tunnel**: fixed streaming bodies on 204/205/304 responses; request bodies over 128KB are chunked (`req_body` / `req_end`, 64MB cap); tunnel disconnects clean up only that connection's pending requests and notify clients with `abort`.
+- **Process & terminal**: killed shell jobs report `exitCode = -1`; terminal sessions drain output after a timeout before accepting the next command; only `timeoutSec <= 0` falls back to 300s; `manage_process` logs append instead of truncate.
+- **File tools**: `edit_file` errors on multiple matches instead of replacing all; `delete_file` errors when the recycle bin fails instead of permanently deleting; `read_file` stops at `end_line`.
+
+**Tests**
+
+- Added `internal/admin/admin_security_test.go`, `internal/config/config_test.go`, `internal/mcp/health_test.go`, and `internal/security/security_test.go`.
+- `go build ./...`, `go vet ./...`, `go test ./...`, and `node --check cf-worker/worker.js` all pass.
+
+---
+
 ## v2.0 Visual Showcase
 
 > Runs strictly on loopback `http://127.0.0.1:28791` (left-click the Windows system tray icon to open), featuring **7 bright, animated themes** synced live across the Dashboard, `/live` monitor, and the Gemini Web companion extension.
