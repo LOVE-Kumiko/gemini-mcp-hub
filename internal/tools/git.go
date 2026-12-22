@@ -38,7 +38,7 @@ func (b *Bundle) registerGitTools(s *mcp.Server) {
 			"author_name":  schemaStr("Optional git user.name override for commit"),
 			"author_email": schemaStr("Optional git user.email override for commit"),
 		}, []string{"action"}),
-		Annotations: writeAnnot("Run Git action"),
+		Annotations: writeAnnot("执行 Git 操作"),
 		Handler:     b.handleGitAction,
 	})
 }

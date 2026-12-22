@@ -42,7 +42,7 @@ func (b *Bundle) registerAgenticTools(s *mcp.Server) {
 			},
 			"stop_on_error": schemaBool("Stop pipeline if any step fails (default true)"),
 		}, []string{"steps"}),
-		Annotations: writeAnnot("Run multi-step local tool pipeline"),
+		Annotations: writeAnnot("运行多步骤本地工具流水线"),
 		Handler:     b.handleRunPipeline,
 	})
 
@@ -59,7 +59,7 @@ func (b *Bundle) registerAgenticTools(s *mcp.Server) {
 			"rollback_on_fail": schemaBool("Automatically restore original file if verify_command fails (default true)"),
 			"timeout_sec":      schemaInt("Timeout for verify_command in seconds (default 90)"),
 		}, []string{"path", "verify_command"}),
-		Annotations: writeAnnot("Edit file with auto-verify & rollback"),
+		Annotations: writeAnnot("编辑文件并自动验证与回滚"),
 		Handler:     b.handleEditAndVerify,
 	})
 
@@ -71,7 +71,7 @@ func (b *Bundle) registerAgenticTools(s *mcp.Server) {
 			"topic":   schemaStr("Optional memory topic/project key (default 'global')"),
 			"content": schemaStr("Markdown note to append or replace"),
 		}, nil),
-		Annotations: writeAnnot("Read/write persistent cross-chat memory"),
+		Annotations: writeAnnot("读写持久跨对话记忆"),
 		Handler:     b.handleLocalMemory,
 	})
 }

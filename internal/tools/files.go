@@ -90,7 +90,7 @@ func (b *Bundle) registerFileTools(s *mcp.Server) {
 			"content": schemaStr("File content to write"),
 			"append":  schemaBool("Append instead of overwrite (default false)"),
 		}, []string{"path", "content"}),
-		Annotations: writeAnnot("Write file"),
+		Annotations: writeAnnot("写入文件"),
 		Handler:     b.handleWriteFile,
 	})
 
@@ -115,7 +115,7 @@ func (b *Bundle) registerFileTools(s *mcp.Server) {
 			},
 			"replace_all": schemaBool("Replace every occurrence of each target instead of requiring a unique match (default false)"),
 		}, []string{"path"}),
-		Annotations: writeAnnot("Edit file"),
+		Annotations: writeAnnot("编辑文件"),
 		Handler:     b.handleEditFile,
 	})
 
@@ -156,7 +156,7 @@ func (b *Bundle) registerFileTools(s *mcp.Server) {
 			"checkpoint_id": schemaStr("Checkpoint ID (for restore_checkpoint)"),
 			"limit":         schemaInt("Max checkpoints to list (default 20)"),
 		}, []string{"action"}),
-		Annotations: writeAnnot("Manage filesystem & checkpoints"),
+		Annotations: writeAnnot("管理文件系统与检查点"),
 		Handler:     b.handleFSManage,
 	})
 }

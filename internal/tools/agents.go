@@ -62,7 +62,7 @@ func (b *Bundle) registerAgentAndLogTools(s *mcp.Server) {
 			"task_id":  schemaStr("Task ID (for status/wait/cancel)"),
 			"wait_sec": schemaInt("Seconds to wait for completion (for start/wait, default 0 for async start, 30 for wait)"),
 		}, nil),
-		Annotations: writeAnnot("Dispatch task to local Antigravity CLI"),
+		Annotations: writeAnnot("派发任务到本地 Antigravity CLI"),
 		Handler:     b.handleDispatchAntigravity,
 	})
 

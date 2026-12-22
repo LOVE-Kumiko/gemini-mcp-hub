@@ -49,7 +49,7 @@ func (b *Bundle) registerSandboxTools(s *mcp.Server) {
 				"items":       map[string]any{"type": "object"},
 			},
 		}, []string{"action"}),
-		Annotations: writeAnnot("Isolated Virtual Desktop Sandbox Computer Use (Zero Foreground Impact)"),
+		Annotations: writeAnnot("隔离虚拟桌面沙盒电脑操作（零前台影响）"),
 		Handler:     b.handleSandboxDesktop,
 	})
 }

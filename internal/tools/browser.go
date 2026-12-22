@@ -53,7 +53,7 @@ func (b *Bundle) registerBrowserTools(s *mcp.Server) {
 				"items":       map[string]any{"type": "object"},
 			},
 		}, []string{"action"}),
-		Annotations: writeAnnot("Zero-Interference Browser Computer Use (Headless / Sandbox Desktop + CDP)"),
+		Annotations: writeAnnot("零干扰浏览器电脑操作（无头/沙盒桌面 + CDP）"),
 		Handler:     b.handleBrowserControl,
 	})
 }

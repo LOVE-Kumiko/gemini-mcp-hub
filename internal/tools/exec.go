@@ -122,7 +122,7 @@ func (b *Bundle) registerExecTools(s *mcp.Server) {
 			"wait_sec":    schemaInt("Seconds to wait synchronously before auto-backgrounding (default 25, max 45; set 0 for immediate background)"),
 			"timeout_sec": schemaInt("Hard total timeout in seconds (default 300, max 1800)"),
 		}, []string{"command"}),
-		Annotations: writeAnnot("Run shell command (auto-backgrounding)"),
+		Annotations: writeAnnot("运行 Shell 命令（自动后台）"),
 		Handler:     b.handleRunShell,
 	})
 
@@ -148,7 +148,7 @@ func (b *Bundle) registerExecTools(s *mcp.Server) {
 			"cwd":         schemaStr("Initial working directory (for start)"),
 			"timeout_sec": schemaInt("Timeout in seconds for exec (default 60)"),
 		}, []string{"action"}),
-		Annotations: writeAnnot("Persistent terminal session"),
+		Annotations: writeAnnot("持久终端会话"),
 		Handler:     b.handleTerminalSession,
 	})
 
@@ -162,7 +162,7 @@ func (b *Bundle) registerExecTools(s *mcp.Server) {
 			"wait_sec":    schemaInt("Seconds to wait synchronously before auto-backgrounding (default 25, max 45; 0 = immediate background)"),
 			"timeout_sec": schemaInt("Hard total timeout in seconds (default 300, max 1800)"),
 		}, []string{"runtime", "code"}),
-		Annotations: writeAnnot("Run Python or Node.js script (auto-backgrounding)"),
+		Annotations: writeAnnot("运行 Python/Node.js 脚本（自动后台）"),
 		Handler:     b.handleRunScript,
 	})
 
@@ -196,7 +196,7 @@ func (b *Bundle) registerExecTools(s *mcp.Server) {
 			"wait_port":   schemaInt("For start: optional local TCP port to wait for readiness (detects immediate startup crashes too)"),
 			"wait_ms":     schemaInt("For start: max milliseconds to wait for wait_port or early crash check (default 5000 when wait_port > 0, max 15000)"),
 		}, []string{"action"}),
-		Annotations: writeAnnot("Manage local processes"),
+		Annotations: writeAnnot("管理本地进程"),
 		Handler:     b.handleManageProcess,
 	})
 }

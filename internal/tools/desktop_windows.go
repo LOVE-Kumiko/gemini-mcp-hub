@@ -231,7 +231,7 @@ func (b *Bundle) registerDesktopTools(s *mcp.Server) {
 			"abort_on_focus_fail": schemaBool("When using steps, abort remaining steps immediately if focus_window fails to acquire foreground focus (default true)"),
 			"screenshot_after":    schemaBool("Capture and attach a coordinate-grid screenshot after executing actions (default false)"),
 		}, nil),
-		Annotations: writeAnnot("Desktop Computer Use mouse/keyboard/macros"),
+		Annotations: writeAnnot("桌面电脑操作（鼠标/键盘/宏）"),
 		Handler:     b.handleDesktopInput,
 	})
 
@@ -242,7 +242,7 @@ func (b *Bundle) registerDesktopTools(s *mcp.Server) {
 			"action": schemaStr("'get' or 'set'"),
 			"text":   schemaStr("Text to place on clipboard (for 'set')"),
 		}, []string{"action"}),
-		Annotations: writeAnnot("Read or write clipboard"),
+		Annotations: writeAnnot("读写剪贴板"),
 		Handler:     b.handleDesktopClipboard,
 	})
 }
