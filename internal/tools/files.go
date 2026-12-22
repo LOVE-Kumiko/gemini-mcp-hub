@@ -283,7 +283,7 @@ func (b *Bundle) handleReadFile(ctx context.Context, args map[string]any) (*mcp.
 			continue
 		}
 		if lineNo > endLine {
-			continue
+			break
 		}
 		shown++
 		fmt.Fprintf(&sb, "%d: %s\n", lineNo, sc.Text())
@@ -387,7 +387,10 @@ func (b *Bundle) handleEditFile(_ context.Context, args map[string]any) (*mcp.To
 			return nil, fmt.Errorf("edit[%d] target not found in %s", i, p)
 		}
 		cnt := strings.Count(text, tNorm)
-		text = strings.ReplaceAll(text, tNorm, rNorm)
+		if cnt > 1 {
+			return nil, fmt.Errorf("edit[%d] target matched %d times in %s; include more surrounding context to make it unique", i, cnt, p)
+		}
+		text = strings.Replace(text, tNorm, rNorm, 1)
 		replacedCount += cnt
 	}
 
@@ -704,10 +707,7 @@ func (b *Bundle) handleFSManage(_ context.Context, args map[string]any) (*mcp.To
 		cp, _ := b.guard.CreateCheckpoint(p, "delete")
 		trashDest := filepath.Join(b.guard.TrashDir(), fmt.Sprintf("%s_%s", time.Now().Format("20060102-150405"), filepath.Base(p)))
 		if err := os.Rename(p, trashDest); err != nil {
-			if err2 := os.RemoveAll(p); err2 != nil {
-				return nil, err2
-			}
-			trashDest = ""
+			return nil, fmt.Errorf("failed to move %s to trash (refusing permanent delete): %w", p, err)
 		}
 		res := map[string]any{"ok": true, "action": "delete", "path": p, "trashPath": trashDest}
 		if cp != nil {

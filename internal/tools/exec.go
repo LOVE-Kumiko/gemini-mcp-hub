@@ -47,6 +47,7 @@ func (j *shellJob) kill() {
 	pid := j.pid
 	if st == "running" {
 		j.status = "killed"
+		j.exitCode = -1
 		j.finishedAt = time.Now()
 	}
 	j.mu.Unlock()
@@ -90,6 +91,7 @@ type termSession struct {
 	mu       sync.Mutex
 	lines    chan string
 	closed   bool
+	busy     bool
 	created  time.Time
 	lastUsed time.Time
 }
@@ -225,7 +227,7 @@ func (b *Bundle) startManagedJob(ctx context.Context, cmd *exec.Cmd, label, cwd 
 	if waitSec > 45 {
 		waitSec = 45
 	}
-	if timeoutSec < 5 {
+	if timeoutSec <= 0 {
 		timeoutSec = 300
 	}
 	if timeoutSec > 1800 {
@@ -545,6 +547,9 @@ func (b *Bundle) handleTerminalSession(ctx context.Context, args map[string]any)
 		if sess.closed {
 			return nil, errors.New("session is closed")
 		}
+		if sess.busy {
+			return nil, errors.New("session is still running a previous command that timed out; wait for it to finish or close the session")
+		}
 		sess.lastUsed = time.Now()
 
 		// Drain any leftover lines
@@ -586,6 +591,19 @@ func (b *Bundle) handleTerminalSession(ctx context.Context, args map[string]any)
 				timedOut = true
 				break readLoop
 			}
+		}
+		if timedOut {
+			sess.busy = true
+			go func() {
+				for line := range sess.lines {
+					if strings.TrimSpace(line) == sentinel {
+						break
+					}
+				}
+				sess.mu.Lock()
+				sess.busy = false
+				sess.mu.Unlock()
+			}()
 		}
 		return mcp.JSONResult(map[string]any{
 			"ok":       !timedOut,
@@ -824,7 +842,7 @@ func (b *Bundle) handleManageProcess(ctx context.Context, args map[string]any) (
 			if err := os.MkdirAll(filepath.Dir(resolvedLog), 0o755); err != nil {
 				return nil, err
 			}
-			lf, err = os.Create(resolvedLog)
+			lf, err = os.OpenFile(resolvedLog, os.O_CREATE|os.O_WRONLY|os.O_APPEND, 0o644)
 			if err != nil {
 				return nil, err
 			}

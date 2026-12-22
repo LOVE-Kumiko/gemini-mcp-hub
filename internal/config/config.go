@@ -4,8 +4,10 @@ import (
 	"crypto/rand"
 	"encoding/hex"
 	"encoding/json"
+	"net/url"
 	"os"
 	"path/filepath"
+	"strconv"
 	"strings"
 	"sync"
 )
@@ -55,16 +57,9 @@ func randomHex(nBytes int) string {
 }
 
 func DefaultConfig(baseDir string) *Config {
-	home, _ := os.UserHomeDir()
 	localAppData := os.Getenv("LOCALAPPDATA")
-	roots := []string{}
-	defaultDir := baseDir
-	if home != "" {
-		roots = append(roots, home)
-		defaultDir = home
-	} else {
-		roots = append(roots, baseDir)
-	}
+	defaultDir := filepath.Join(baseDir, "workspace")
+	roots := []string{defaultDir}
 
 	return &Config{
 		Host:                "127.0.0.1",
@@ -97,6 +92,17 @@ func DefaultConfig(baseDir string) *Config {
 	}
 }
 
+// ChromeDebugPort returns the TCP port from ChromeDebugURL, falling back to 9222.
+func (c Config) ChromeDebugPort() int {
+	u, err := url.Parse(strings.TrimSpace(c.ChromeDebugURL))
+	if err == nil {
+		if port, perr := strconv.Atoi(u.Port()); perr == nil && port > 0 && port <= 65535 {
+			return port
+		}
+	}
+	return 9222
+}
+
 func Load(configPath string) (*Manager, error) {
 	absPath, err := filepath.Abs(configPath)
 	if err != nil {
@@ -122,6 +128,11 @@ func Load(configPath string) (*Manager, error) {
 	}
 
 	normalize(cfg, baseDir)
+	if strings.TrimSpace(cfg.DefaultWorkspaceDir) != "" {
+		if err := os.MkdirAll(cfg.DefaultWorkspaceDir, 0o755); err != nil {
+			return nil, err
+		}
+	}
 	return &Manager{
 		path:    absPath,
 		dataDir: baseDir,

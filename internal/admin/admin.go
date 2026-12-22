@@ -158,8 +158,48 @@ func (a *Server) Handler() http.Handler {
 			http.Error(w, "Admin UI is loopback-only", http.StatusForbidden)
 			return
 		}
+		if !isAllowedAdminOrigin(r) {
+			http.Error(w, "cross-origin request rejected", http.StatusForbidden)
+			return
+		}
 		mux.ServeHTTP(w, r)
 	})
+}
+
+// isAllowedAdminOrigin blocks cross-site browser requests while allowing
+// same-origin requests, the bundled extension (chrome-extension://), and
+// non-browser clients such as curl that send neither Origin nor Sec-Fetch-Site.
+func isAllowedAdminOrigin(r *http.Request) bool {
+	origin := strings.TrimSpace(r.Header.Get("Origin"))
+	if origin != "" {
+		if origin == "null" {
+			return false
+		}
+		u, err := url.Parse(origin)
+		if err != nil || u.Host == "" {
+			return false
+		}
+		if u.Scheme == "chrome-extension" {
+			return true
+		}
+		return u.Scheme == "http" && strings.EqualFold(u.Host, r.Host)
+	}
+	// Top-level navigations and iframe embeds (e.g. the extension opening /live)
+	// carry no Origin header. Safe methods cannot mutate state and their responses
+	// are not readable cross-origin without CORS, so allow them here.
+	if r.Method == http.MethodGet || r.Method == http.MethodHead {
+		return true
+	}
+	if site := strings.ToLower(strings.TrimSpace(r.Header.Get("Sec-Fetch-Site"))); site != "" && site != "same-origin" && site != "none" {
+		return false
+	}
+	if ref := strings.TrimSpace(r.Header.Get("Referer")); ref != "" {
+		ru, err := url.Parse(ref)
+		if err != nil || ru.Scheme != "http" || !strings.EqualFold(ru.Host, r.Host) {
+			return false
+		}
+	}
+	return true
 }
 
 func (a *Server) handleStatus(w http.ResponseWriter, _ *http.Request) {
@@ -609,12 +649,12 @@ func (a *Server) handleRelay(w http.ResponseWriter, r *http.Request) {
 		http.Error(w, "请输入 Cloudflare Workers 隧道地址", http.StatusBadRequest)
 		return
 	}
-	if !strings.HasPrefix(rawURL, "https://") && !strings.HasPrefix(rawURL, "http://") {
+	if !strings.Contains(rawURL, "://") {
 		rawURL = "https://" + rawURL
 	}
 	u, err := url.Parse(rawURL)
-	if err != nil || u.Host == "" {
-		http.Error(w, "隧道地址格式不正确，例如 https://gemini-mcp-relay.xxx.workers.dev", http.StatusBadRequest)
+	if err != nil || u.Host == "" || u.Scheme != "https" || u.User != nil {
+		http.Error(w, "隧道地址必须是 https:// 地址，例如 https://gemini-mcp-relay.xxx.workers.dev", http.StatusBadRequest)
 		return
 	}
 	baseURL := u.Scheme + "://" + u.Host
@@ -1006,7 +1046,7 @@ func (a *Server) handleSandboxLaunchBrowser(w http.ResponseWriter, r *http.Reque
 		return
 	}
 	profileDir := filepath.Join(a.cfgMgr.DataDir(), "browser-profile")
-	pid, err := a.sandbox.LaunchChrome(bin, profileDir, 9222, body.URL)
+	pid, err := a.sandbox.LaunchChrome(bin, profileDir, a.cfgMgr.Get().ChromeDebugPort(), body.URL)
 	if err != nil {
 		http.Error(w, err.Error(), http.StatusInternalServerError)
 		return

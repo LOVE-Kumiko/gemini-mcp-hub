@@ -109,7 +109,8 @@ func (b *Bundle) tryFetchCDPTabsOnce(ctx context.Context, base string) ([]cdpTar
 }
 
 func (b *Bundle) fetchCDPTabs(ctx context.Context, mode string) ([]cdpTarget, error) {
-	base := strings.TrimRight(b.cfgMgr.Get().ChromeDebugURL, "/")
+	cfg := b.cfgMgr.Get()
+	base := strings.TrimRight(cfg.ChromeDebugURL, "/")
 	if pages, err := b.tryFetchCDPTabsOnce(ctx, base); err == nil && len(pages) > 0 {
 		return pages, nil
 	}
@@ -118,21 +119,23 @@ func (b *Bundle) fetchCDPTabs(ctx context.Context, mode string) ([]cdpTarget, er
 	if bin == "" {
 		return nil, fmt.Errorf("cannot connect to DevTools at %s and no Chrome/Edge executable was found", base)
 	}
+	port := cfg.ChromeDebugPort()
 	profileDir := filepath.Join(b.cfgMgr.DataDir(), "browser-profile")
 	_ = os.MkdirAll(profileDir, 0o755)
-	b.log.Info("browser", "Auto-launching isolated browser with remote debugging port 9222", map[string]any{
+	b.log.Info("browser", "Auto-launching isolated browser with remote debugging port", map[string]any{
 		"bin":  filepath.Base(bin),
 		"mode": mode,
+		"port": port,
 	})
 
 	if mode == "sandbox" && b.sandbox != nil {
-		if _, err := b.sandbox.LaunchChrome(bin, profileDir, 9222, "about:blank"); err != nil {
+		if _, err := b.sandbox.LaunchChrome(bin, profileDir, port, "about:blank"); err != nil {
 			return nil, fmt.Errorf("failed to launch Chrome inside sandbox desktop: %w", err)
 		}
 	} else {
 		headless := mode != "visible"
 		launchArgs := []string{
-			"--remote-debugging-port=9222",
+			fmt.Sprintf("--remote-debugging-port=%d", port),
 			"--user-data-dir=" + profileDir,
 			"--no-first-run",
 			"--no-default-browser-check",
