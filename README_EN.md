@@ -35,7 +35,7 @@
 
 ## Visual Showcase
 
-> Runs strictly on loopback `http://127.0.0.1:28791` (left-click the Windows system tray icon to open), featuring **7 bright, animated themes** synced live across the Dashboard, `/live` monitor, and the Gemini Web companion extension.
+> Runs strictly on loopback (left-click the Windows system tray icon to open), featuring **7 bright, animated themes** synced live across the Dashboard, `/live` monitor, and the Gemini Web companion extension.
 
 <p align="center">
   <img src="./docs/screenshots/dashboard-windchime.png" alt="Gemini MCP Hub - Summer Windchime Theme" width="100%" />
@@ -97,8 +97,8 @@ Click below, sign in to your free Cloudflare account (**no custom domain needed*
 Copy your permanent URL (e.g. `https://gemini-mcp-relay.<your-subdomain>.workers.dev`) and the token you chose.
 
 ### Step 2: Download & Double-Click `gemini-mcp-hub-windows-amd64.exe`
-1. Download `gemini-mcp-hub-windows-amd64.exe` from [GitHub Releases](https://github.com/LOVE-Kumiko/gemini-mcp-hub/releases) into a permanent folder (e.g. `D:\Tools\gemini-mcp-hub\`).
-2. **Double-click it** — it starts silently in the Windows System Tray (no console window) and opens the local dashboard (`http://127.0.0.1:28791`):
+1. Download `gemini-mcp-hub-windows-amd64.exe` from [GitHub Releases](https://github.com/LOVE-Kumiko/gemini-mcp-hub/releases) into a permanent folder.
+2. **Double-click it** — it starts silently in the Windows System Tray (no console window) and opens the local dashboard:
    - Enter your Cloudflare relay URL & token and connect.
    - Open **Preferences & Security** to enable **Start on Windows Login** and register your project folders.
    - *(Optional)* Click **Open Browser Extension Folder** and load it in `edge://extensions` or `chrome://extensions` (Developer Mode) to unlock the floating Gemini Web Project Workspace, live progress/choice cards, and `Alt+G` live monitor side panel.

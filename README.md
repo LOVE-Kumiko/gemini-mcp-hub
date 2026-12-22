@@ -35,7 +35,7 @@
 
 ## 界面预览
 
-> 仅监听本机回环地址 `http://127.0.0.1:28791`（单击任务栏托盘图标即开），内置 **7 套零黑紫明亮风格主题**（仲夏风铃 / 浮世晴川 / 白昼谐波 / 翡翠花窗 / 晴蓝漫画 / 弹珠汽水 / 碧海车站），并实时联动主控制台、后台画面与 Gemini 网页侧栏。
+> 仅监听本机回环地址（单击任务栏托盘图标即开），内置 **7 套零黑紫明亮风格主题**（仲夏风铃 / 浮世晴川 / 白昼谐波 / 翡翠花窗 / 晴蓝漫画 / 弹珠汽水 / 碧海车站），并实时联动主控制台、后台画面与 Gemini 网页侧栏。
 
 <p align="center">
   <img src="./docs/screenshots/dashboard-windchime.png" alt="Gemini MCP Hub 主舞台 - 仲夏风铃主题" width="100%" />
@@ -126,8 +126,8 @@ flowchart LR
 部署完成后记下你的永久网址（形如 `https://gemini-mcp-relay.<subdomain>.workers.dev`）和刚才填的口令。
 
 ### 第 2 步：下载程序，双击打开自动配置
-1. 前往 [GitHub Releases](https://github.com/LOVE-Kumiko/gemini-mcp-hub/releases) 下载 `gemini-mcp-hub-windows-amd64.exe`（放到固定文件夹，例如 `D:\Tools\gemini-mcp-hub\`）。
-2. **直接双击运行**——自动藏进右下角系统托盘并打开本机控制台（`http://127.0.0.1:28791`）：
+1. 前往 [GitHub Releases](https://github.com/LOVE-Kumiko/gemini-mcp-hub/releases) 下载 `gemini-mcp-hub-windows-amd64.exe`，放到一个固定的文件夹。
+2. **直接双击运行**——自动藏进右下角系统托盘并打开本机控制台：
    - 填入第 1 步的 Cloudflare 网址和口令，保存连接；
    - 在右上角 **「偏好与安全」** 打开 **「开机自动启动」** 并添加常用项目文件夹；
    - （可选）点 **「打开浏览器扩展目录」**，在 `edge://extensions` 或 `chrome://extensions` 开启开发者模式并加载该文件夹，即可在 Gemini 网页版获得悬浮项目工作区、实时进度卡与 `Alt+G` 后台画面侧边栏。
