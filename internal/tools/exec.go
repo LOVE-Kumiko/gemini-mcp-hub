@@ -134,7 +134,7 @@ func (b *Bundle) registerExecTools(s *mcp.Server) {
 			"job_id":   schemaStr("Job ID returned by run_shell / run_script"),
 			"wait_sec": schemaInt("Seconds to wait for job completion before returning (default 20, max 35)"),
 		}, nil),
-		Annotations: readOnlyAnnot("Check or wait for background shell/script job"),
+		Annotations: readOnlyAnnot("查看或等待后台 Shell/脚本任务"),
 		Handler:     b.handleJobStatus,
 	})
 
@@ -172,7 +172,7 @@ func (b *Bundle) registerExecTools(s *mcp.Server) {
 		InputSchema: schemaObj(map[string]any{
 			"include_ports": schemaBool("Include listening TCP ports (default true)"),
 		}, nil),
-		Annotations: readOnlyAnnot("Inspect local PC system & toolchains"),
+		Annotations: readOnlyAnnot("检查本机系统与工具链"),
 		Handler:     b.handleSystemInspect,
 	})
 

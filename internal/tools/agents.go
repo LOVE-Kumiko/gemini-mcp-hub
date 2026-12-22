@@ -74,7 +74,7 @@ func (b *Bundle) registerAgentAndLogTools(s *mcp.Server) {
 			"contains": schemaStr("Optional substring filter"),
 			"limit":    schemaInt("Number of recent log entries (default 50, max 200)"),
 		}, nil),
-		Annotations: readOnlyAnnot("Inspect hub logs & metrics"),
+		Annotations: readOnlyAnnot("查看 Hub 日志与指标"),
 		Handler:     b.handleHubLogs,
 	})
 }

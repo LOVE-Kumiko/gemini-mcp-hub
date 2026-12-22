@@ -108,6 +108,8 @@ flowchart LR
 | **浏览器 Computer Use (1)** | `browser_control` | 默认 `mode="headless"` 静默无窗，支持 `mode="sandbox"` 隐藏桌面真 GPU Chrome；Set-of-Mark `[1][2][3]`、20 步连招、JS 报错与 `dom_audit`、2x Retina 视口模拟 |
 | **派活与排障 (2)** | `dispatch_antigravity` `hub_logs` | 可选派发大型工程给本机 CLI 代理异步执行；随时查询带 `req_id` 与耗时的结构化运行日志 |
 
+> 工具显示名（MCP `annotations.title`）已全部汉化为中文，Gemini 关联应用的工具权限列表会直接显示中文名。
+
 ---
 
 ## 极速上手（3 步零命令行，2 分钟完成）

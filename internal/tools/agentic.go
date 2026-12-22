@@ -20,7 +20,7 @@ func (b *Bundle) registerAgenticTools(s *mcp.Server) {
 		InputSchema: schemaObj(map[string]any{
 			"path": schemaStr("Project root directory (defaults to workspace)"),
 		}, nil),
-		Annotations: readOnlyAnnot("Bootstrap project context in 1 call"),
+		Annotations: readOnlyAnnot("一键初始化项目上下文"),
 		Handler:     b.handleProjectBootstrap,
 	})
 

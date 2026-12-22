@@ -21,7 +21,7 @@ func (b *Bundle) registerGitTools(s *mcp.Server) {
 			"ref":    schemaStr("Optional ref/commit/file for diff/show/log"),
 			"limit":  schemaInt("Log entries limit (default 15)"),
 		}, []string{"action"}),
-		Annotations: readOnlyAnnot("Inspect Git repository"),
+		Annotations: readOnlyAnnot("检查 Git 仓库"),
 		Handler:     b.handleGitInspect,
 	})
 

@@ -62,6 +62,7 @@
 - **Antigravity-Style Live Progress & Interactive Choice Cards + Turbo Mode**: Built-in `update_progress` (live collapsible step checklist) and `ask_user_choice` (clickable single/multi-select cards with custom notes), paired with **Turbo / Balanced / Confirm** execution modes and optional web tool-dialog auto-approval.
 - **Project-Classified Media Artifact Gallery**: Automatically groups local images, videos, and audio by registered project folder; supports **batch selection & deletion** (remove from gallery vs. safe Windows Recycle Bin), 1-click prune of missing files, foreground File Explorer reveal (`SHOpenFolderAndSelectItems`), fullscreen zoom/pan lightbox, 1-click image clipboard copy, and dual-image split-slider comparison.
 - **Per-Tool Enable/Disable & Custom MCP Tool Studio**: Toggle any of the 34 built-in native tools on or off without restarting, and visually author, test-run, and persist your own custom **PowerShell**, **Windows CMD**, or **HTTP** MCP tools with typed JSON Schema parameters — immediately available to Gemini!
+- **Chinese Tool Titles**: All 34 built-in tool `annotations.title` values are localized to Chinese, so Gemini's connector permission list and tool cards display Chinese names.
 - **Zero-Interference Background Computer Use (`/live`)**: Runs GUI apps and full GPU Chrome inside Windows kernel hidden desktop `WinSta0\GeminiSandbox` (zero foreground disruption), with WebSocket HD/PNG streaming, touchscreen takeover, multi-tab dock, and Document PiP.
 
 ---

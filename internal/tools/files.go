@@ -34,7 +34,7 @@ func (b *Bundle) registerFileTools(s *mcp.Server) {
 			"path":  schemaStr("Directory path (defaults to workspace directory)"),
 			"depth": schemaInt("Recursion depth (1 = direct children, max 4)"),
 		}, nil),
-		Annotations: readOnlyAnnot("List directory"),
+		Annotations: readOnlyAnnot("列出目录"),
 		Handler:     b.handleListDir,
 	})
 
@@ -46,7 +46,7 @@ func (b *Bundle) registerFileTools(s *mcp.Server) {
 			"start_line": schemaInt("1-based start line (optional, text files)"),
 			"end_line":   schemaInt("1-based inclusive end line (optional, text files)"),
 		}, []string{"path"}),
-		Annotations: readOnlyAnnot("Read file or inspect image/video"),
+		Annotations: readOnlyAnnot("读取文件或检查图片/视频"),
 		Handler:     b.handleReadFile,
 	})
 
@@ -68,7 +68,7 @@ func (b *Bundle) registerFileTools(s *mcp.Server) {
 				},
 			},
 		}, []string{"files"}),
-		Annotations: readOnlyAnnot("Batch read multiple files"),
+		Annotations: readOnlyAnnot("批量读取多个文件"),
 		Handler:     b.handleBatchRead,
 	})
 
@@ -78,7 +78,7 @@ func (b *Bundle) registerFileTools(s *mcp.Server) {
 		InputSchema: schemaObj(map[string]any{
 			"path": schemaStr("File path to extract outline from"),
 		}, []string{"path"}),
-		Annotations: readOnlyAnnot("Extract code/document outline"),
+		Annotations: readOnlyAnnot("提取代码/文档大纲"),
 		Handler:     b.handleCodeOutline,
 	})
 
@@ -127,7 +127,7 @@ func (b *Bundle) registerFileTools(s *mcp.Server) {
 			"pattern":     schemaStr("Filename glob or substring (e.g. '*.go', 'config', '*.ts')"),
 			"max_results": schemaInt("Maximum results (default 100, max 500)"),
 		}, nil),
-		Annotations: readOnlyAnnot("Find files"),
+		Annotations: readOnlyAnnot("查找文件"),
 		Handler:     b.handleFindFiles,
 	})
 
@@ -142,7 +142,7 @@ func (b *Bundle) registerFileTools(s *mcp.Server) {
 			"file_glob":   schemaStr("Optional filename filter like '*.go' or '*.ts'"),
 			"max_results": schemaInt("Max matches to return (default 80, max 300)"),
 		}, []string{"query"}),
-		Annotations: readOnlyAnnot("Grep search"),
+		Annotations: readOnlyAnnot("Grep 搜索"),
 		Handler:     b.handleGrepSearch,
 	})
 
