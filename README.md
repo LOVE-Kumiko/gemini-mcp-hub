@@ -25,7 +25,43 @@
 
 ---
 
-> **修复说明**：本仓库在 v2.0 基础上合入了安全与稳定性修复，当前版本 v2.0.2。完整说明见 [FIXES.md](./FIXES.md)。
+# gemini-mcp-hub v2.0.3
+
+本版本重点围绕**项目级上下文复用、后台长任务提醒、一键安全撤销、无痛迁移备份与小白首启体验**进行升级，内置原生 MCP 工具数增至 **35 个**。
+
+## ✨ 新增功能
+
+- **项目级规则注入（`.hubrules` / `CONTEXT.md`）**
+  - `project_bootstrap` 会自动读取项目根目录下的 `.hubrules` 或 `CONTEXT.md`（优先引导模型在任务开始时调用）。
+  - 安全护栏：拒绝符号链接与目录，使用 `utf8.DecodeLastRune` 进行 UTF-8 安全 4KB 截断，并显式附加防 Prompt 注入声明（仅作上下文参考，优先级低于用户消息）。
+- **长任务完成气球通知（`NIF_INFO`）与免打扰开关**
+  - 在 Windows 托盘中接入原生 `NIF_INFO` 气球/Toast 通知：后台命令或 `dispatch_antigravity` 任务失败/超时时立即提醒，成功时仅在耗时 **≥ 15 秒** 后提醒以减少打扰。
+  - 新增 `disableNotifications` 免打扰开关，已接入 `/api/status`、`/api/policy` 与控制台开关，开启后彻底静音。
+- **极简一键撤销（`undo_last_edit`）**
+  - 新增第 35 个原生 MCP 工具 **`undo_last_edit`**，并已加入「日常文件」预设白名单。
+  - 支持 `preview_only` 预览与 `max_age_minutes`（默认 60 分钟，时间戳解析失败时拒绝自动撤销），空检查点时返回友好中文提示。
+- **配置包导出 / 导入与双向备份恢复**
+  - 新增 `/api/config/export`（支持 `?includeMemory=0` 选择是否包含本地记忆，不导出 `secretPath`、隧道 Token 或 API Key）。
+  - 新增 `/api/config/import`：严格校验 `preview` / `merge` / `replace` 模式（非法 mode 返回 400），支持导出/导入 `projects.json`，并在导入前自动备份 `disabledTools`、`projects.json` 与 `memory/*.md` 至 `backups\pre-import-*.json`；写盘失败显式返回 HTTP 500。
+  - 新增 `/api/config/restore-backup`：同时识别 `pre-import-*` 与 `pre-restore-*` 并按修改时间取最新；恢复前自动留存 `pre-restore-*.json` 快照，支持连续点击来回撤销。
+- **控制台小白引导与一键体检**
+  - 工具预设文案优化为更直觉的 **「日常文件 / 编程开发 / 全功能」**。
+  - 工具栏新增 **「导出配置」「导入配置」「恢复备份」「新手引导」** 按钮与 **「通知免打扰」** 开关。
+  - 新增**首次启动 3 步引导向导卡片**，第 3 步内置 **`#obHealthBox` 一键体检卡片**（检测可用工具数、公网接入点配置、终端权限与通知状态）与「重新体检」按钮。
+
+## 🧪 测试与文档
+
+- 同步更新 `README.md`、`README_EN.md`（工具总数 `34` → `35`，补全 `undo_last_edit` 说明）与 `FIXES.md`。
+- 新增单元测试 `internal/admin/bundle_test.go`（导出、非法 mode 拦截、`merge` 写入与双向备份恢复）和 `internal/tools/agentic_test.go`（UTF-8 安全截断与 `undo_last_edit` 预览/恢复/空状态）。
+- 全量测试 `go test ./...` 全部通过。
+
+## ⬆️ 升级说明
+
+1. 退出系统托盘中正在运行的旧版 `gemini-mcp-hub.exe`。
+2. 备份旧程序与 `config.json` 后，替换为新版 `gemini-mcp-hub.exe`。
+3. 重新启动后，点击控制台工具栏的 **「新手引导」** 或刷新 Gemini 页面即可生效。
+
+> **2.0.2修复说明**：本仓库在 v2.0 基础上合入了安全与稳定性修复，当前版本 v2.0.2。完整说明见 [FIXES.md](./FIXES.md)。
 
 ### 修复摘要
 
