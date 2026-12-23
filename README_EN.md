@@ -6,26 +6,26 @@
 
 <img src="./internal/admin/gemini-chan.png" width="108" height="108" alt="Gemini MCP Hub" />
 
-# Gemini MCP Hub v2.0.2
+# Gemini MCP Hub v2.0.3
 
 **Zero-Dependency Go Single-Binary MCP Server — Give Gemini Web, Desktop & Mobile Full Local Dev & Zero-Interference Computer Use on Windows**
 
 <p>
   <strong>~9.7 MB</strong> single <code>.exe</code> · <strong>&lt; 2 MB</strong> idle RAM · Free permanent Cloudflare Workers tunnel<br/>
-  34+ native &amp; custom MCP tools · 7 bright animated themes · Floating Gemini Web project workspace, live progress &amp; choice cards
+  35+ native &amp; custom MCP tools · 7 bright animated themes · Floating Gemini Web project workspace, live progress &amp; choice cards
 </p>
 
 <p>
   <a href="./docs/SKILL-PROMPT.md">Recommended Gemini Skill Prompt</a> ·
   <a href="./cf-worker/worker.js">Cloudflare Worker Relay</a> ·
-  <a href="https://github.com/LOVE-Kumiko/gemini-mcp-hub/releases">Download v2.0.2 Releases</a>
+  <a href="https://github.com/LOVE-Kumiko/gemini-mcp-hub/releases">Download v2.0.3 Releases</a>
 </p>
 
 </div>
 
 ---
 
-> **Security & stability fixes**: this repository includes security and stability fixes on top of v2.0, current version v2.0.2. Full notes: [FIXES.md](./FIXES.md).
+> **Security & stability fixes**: this repository includes security and stability fixes on top of v2.0, current version v2.0.3. Full notes: [FIXES.md](./FIXES.md).
 
 ### Fix Summary
 
@@ -62,8 +62,8 @@
 - **Floating Capsule Project Workspace for Gemini Web (`chrome-extension/`)**: Organize Gemini conversations into local project folders right beside Gemini Web; click `+` to open a new chat directly in Tasks mode and auto-file it into the project; switching projects automatically syncs the active local workspace with optional **Active Workspace Write Lock**.
 - **Antigravity-Style Live Progress & Interactive Choice Cards + Turbo Mode**: Built-in `update_progress` (live collapsible step checklist) and `ask_user_choice` (clickable single/multi-select cards with custom notes), paired with **Turbo / Balanced / Confirm** execution modes and optional web tool-dialog auto-approval.
 - **Project-Classified Media Artifact Gallery**: Automatically groups local images, videos, and audio by registered project folder; supports **batch selection & deletion** (remove from gallery vs. safe Windows Recycle Bin), 1-click prune of missing files, foreground File Explorer reveal (`SHOpenFolderAndSelectItems`), fullscreen zoom/pan lightbox, 1-click image clipboard copy, and dual-image split-slider comparison.
-- **Per-Tool Enable/Disable & Custom MCP Tool Studio**: Toggle any of the 34 built-in native tools on or off without restarting, and visually author, test-run, and persist your own custom **PowerShell**, **Windows CMD**, or **HTTP** MCP tools with typed JSON Schema parameters — immediately available to Gemini!
-- **Chinese Tool Titles**: All 34 built-in tool `annotations.title` values are localized to Chinese, so Gemini's connector permission list and tool cards display Chinese names.
+- **Per-Tool Enable/Disable & Custom MCP Tool Studio**: Toggle any of the 35 built-in native tools on or off without restarting, and visually author, test-run, and persist your own custom **PowerShell**, **Windows CMD**, or **HTTP** MCP tools with typed JSON Schema parameters — immediately available to Gemini!
+- **Chinese Tool Titles**: All 35 built-in tool `annotations.title` values are localized to Chinese, so Gemini's connector permission list and tool cards display Chinese names.
 - **Zero-Interference Background Computer Use (`/live`)**: Runs GUI apps and full GPU Chrome inside Windows kernel hidden desktop `WinSta0\GeminiSandbox` (zero foreground disruption), with WebSocket HD/PNG streaming, touchscreen takeover, multi-tab dock, and Document PiP.
 
 ---

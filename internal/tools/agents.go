@@ -13,6 +13,7 @@ import (
 	"time"
 
 	"gemini-mcp-hub/internal/mcp"
+	"gemini-mcp-hub/internal/tray"
 )
 
 type agentTask struct {
@@ -218,6 +219,7 @@ func (b *Bundle) handleDispatchAntigravity(ctx context.Context, args map[string]
 			if task.Status == "cancelled" {
 				return
 			}
+			notify := !b.cfgMgr.Get().DisableNotifications
 			if err != nil {
 				if ee, ok := err.(*exec.ExitError); ok {
 					task.ExitCode = ee.ExitCode()
@@ -227,10 +229,16 @@ func (b *Bundle) handleDispatchAntigravity(ctx context.Context, args map[string]
 				task.Status = "failed"
 				task.Error = err.Error()
 				b.log.Warn("agent", "Antigravity task failed", map[string]any{"task_id": id, "exit": task.ExitCode})
+				if notify {
+					tray.ShowBalloon("Antigravity 任务失败", fmt.Sprintf("任务 %s 退出码 %d", id, task.ExitCode), 0x00000003)
+				}
 			} else {
 				task.Status = "done"
 				task.ExitCode = 0
 				b.log.Info("agent", "Antigravity task completed", map[string]any{"task_id": id})
+				if notify {
+					tray.ShowBalloon("Antigravity 任务完成", fmt.Sprintf("任务 %s 已执行完毕", id), 0x00000001)
+				}
 			}
 		}()
 

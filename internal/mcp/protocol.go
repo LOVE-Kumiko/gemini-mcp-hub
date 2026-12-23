@@ -23,7 +23,7 @@ import (
 
 const (
 	ServerName    = "Gemini MCP Hub"
-	ServerVersion = "2.0.2"
+	ServerVersion = "2.0.3"
 	ProtocolVer   = "2025-03-26"
 )
 

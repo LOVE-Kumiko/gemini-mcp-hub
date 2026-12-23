@@ -28,6 +28,7 @@ type Config struct {
 	DisabledTools        []string `json:"disabledTools,omitempty"`
 	ReadOnlyMode         bool     `json:"readOnlyMode"`
 	DisableShell         bool     `json:"disableShell"`
+	DisableNotifications bool     `json:"disableNotifications,omitempty"`
 	AllowForegroundInput bool     `json:"allowForegroundInput"`
 	SecretShield         bool     `json:"secretShield"`
 	PreventSleep        bool     `json:"preventSleep"`
@@ -78,6 +79,7 @@ func DefaultConfig(baseDir string) *Config {
 		UITheme:              "windchime",
 		ReadOnlyMode:         false,
 		DisableShell:         true,
+		DisableNotifications: false,
 		AllowForegroundInput: false,
 		SecretShield:         true,
 		PreventSleep:        false,

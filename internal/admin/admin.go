@@ -22,6 +22,7 @@ import (
 	"gemini-mcp-hub/internal/media"
 	"gemini-mcp-hub/internal/sandbox"
 	"gemini-mcp-hub/internal/security"
+	"gemini-mcp-hub/internal/tray"
 	"gemini-mcp-hub/internal/tunnel"
 )
 
@@ -149,6 +150,10 @@ func (a *Server) Handler() http.Handler {
 	mux.HandleFunc("/api/ui/progress/clear", a.handleWorkflowProgressClear)
 	mux.HandleFunc("/api/ui/choice/answer", a.handleWorkflowChoiceAnswer)
 	mux.HandleFunc("/api/open-extension-dir", a.handleOpenExtensionDir)
+	mux.HandleFunc("/api/open-console-window", a.handleOpenConsoleWindow)
+	mux.HandleFunc("/api/config/export", a.handleConfigExport)
+	mux.HandleFunc("/api/config/import", a.handleConfigImport)
+	mux.HandleFunc("/api/config/restore-backup", a.handleConfigRestoreBackup)
 	if a.media != nil {
 		mux.Handle("/v/", a.media)
 	}
@@ -165,6 +170,21 @@ func (a *Server) Handler() http.Handler {
 		}
 		mux.ServeHTTP(w, r)
 	})
+}
+
+func (a *Server) handleOpenConsoleWindow(w http.ResponseWriter, r *http.Request) {
+	if r.Method != http.MethodPost {
+		http.Error(w, "method not allowed", http.StatusMethodNotAllowed)
+		return
+	}
+	adminURL := "http://" + r.Host
+	reused, err := tray.OpenAppWindow(adminURL, 1180, 780)
+	if err != nil {
+		http.Error(w, "failed to open console window: "+err.Error(), http.StatusInternalServerError)
+		return
+	}
+	w.Header().Set("Content-Type", "application/json; charset=utf-8")
+	_ = json.NewEncoder(w).Encode(map[string]any{"ok": true, "url": adminURL, "reused": reused})
 }
 
 // isAllowedAdminOrigin blocks cross-site browser requests while allowing
@@ -235,6 +255,7 @@ func (a *Server) handleStatus(w http.ResponseWriter, _ *http.Request) {
 		"autostart":            a.autostartOn.Load(),
 		"readOnlyMode":         cfg.ReadOnlyMode,
 		"disableShell":         cfg.DisableShell,
+		"disableNotifications": cfg.DisableNotifications,
 		"allowForegroundInput": cfg.AllowForegroundInput,
 		"workspaceLock":        cfg.WorkspaceLock,
 		"executionMode":        cfg.ExecutionMode,
@@ -347,6 +368,7 @@ func (a *Server) handleToolPreset(w http.ResponseWriter, r *http.Request) {
 		allowed := map[string]bool{
 			"read_file": true, "write_file": true, "edit_file": true,
 			"find_files": true, "grep_search": true, "local_memory": true,
+			"undo_last_edit": true,
 		}
 		for _, t := range all {
 			if t.IsCustom || allowed[t.Name] {
@@ -453,6 +475,7 @@ func (a *Server) handlePolicy(w http.ResponseWriter, r *http.Request) {
 	var body struct {
 		ReadOnlyMode         *bool   `json:"readOnlyMode"`
 		DisableShell         *bool   `json:"disableShell"`
+		DisableNotifications *bool   `json:"disableNotifications"`
 		AllowForegroundInput *bool   `json:"allowForegroundInput"`
 		WorkspaceLock        *bool   `json:"workspaceLock"`
 		ExecutionMode        *string `json:"executionMode"`
@@ -470,6 +493,9 @@ func (a *Server) handlePolicy(w http.ResponseWriter, r *http.Request) {
 		}
 		if body.DisableShell != nil {
 			c.DisableShell = *body.DisableShell
+		}
+		if body.DisableNotifications != nil {
+			c.DisableNotifications = *body.DisableNotifications
 		}
 		if body.AllowForegroundInput != nil {
 			c.AllowForegroundInput = *body.AllowForegroundInput
@@ -504,6 +530,7 @@ func (a *Server) handlePolicy(w http.ResponseWriter, r *http.Request) {
 	a.log.Warn("admin", "Updated security policy via Admin UI", map[string]any{
 		"readOnlyMode":         cur.ReadOnlyMode,
 		"disableShell":         cur.DisableShell,
+		"disableNotifications": cur.DisableNotifications,
 		"allowForegroundInput": cur.AllowForegroundInput,
 		"workspaceLock":        cur.WorkspaceLock,
 		"executionMode":        cur.ExecutionMode,

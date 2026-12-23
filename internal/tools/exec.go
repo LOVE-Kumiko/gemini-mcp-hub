@@ -22,6 +22,7 @@ import (
 	"unicode/utf16"
 
 	"gemini-mcp-hub/internal/mcp"
+	"gemini-mcp-hub/internal/tray"
 )
 
 type shellJob struct {
@@ -294,9 +295,13 @@ func (b *Bundle) startManagedJob(ctx context.Context, cmd *exec.Cmd, label, cwd 
 			return
 		}
 		job.finishedAt = time.Now()
+		notify := !b.cfgMgr.Get().DisableNotifications
 		if timedOut {
 			job.status = "timed_out"
 			job.exitCode = -1
+			if notify {
+				tray.ShowBalloon("后台任务超时", fmt.Sprintf("%s (%s) 已超时终止", job.label, job.id), 0x00000002)
+			}
 			return
 		}
 		if runErr != nil {
@@ -306,9 +311,15 @@ func (b *Bundle) startManagedJob(ctx context.Context, cmd *exec.Cmd, label, cwd 
 				job.exitCode = -1
 			}
 			job.status = "failed"
+			if notify {
+				tray.ShowBalloon("后台任务失败", fmt.Sprintf("%s (%s) 退出码 %d", job.label, job.id, job.exitCode), 0x00000003)
+			}
 		} else {
 			job.exitCode = 0
 			job.status = "done"
+			if notify && time.Since(job.startedAt) >= 15*time.Second {
+				tray.ShowBalloon("后台任务完成", fmt.Sprintf("%s (%s) 已成功完成", job.label, job.id), 0x00000001)
+			}
 		}
 	}()
 

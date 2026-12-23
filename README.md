@@ -18,7 +18,7 @@
 <p>
   <a href="./docs/SKILL-PROMPT.md">Gemini 技能指令模板</a> ·
   <a href="./cf-worker/worker.js">Cloudflare 永久隧道源码</a> ·
-  <a href="https://github.com/LOVE-Kumiko/gemini-mcp-hub/releases">下载 v2.0.2 最新版</a>
+  <a href="https://github.com/LOVE-Kumiko/gemini-mcp-hub/releases">下载 v2.0.3 最新版</a>
 </p>
 
 </div>
@@ -61,7 +61,7 @@
 2. 备份旧程序与 `config.json` 后，替换为新版 `gemini-mcp-hub.exe`。
 3. 重新启动后，点击控制台工具栏的 **「新手引导」** 或刷新 Gemini 页面即可生效。
 
-> **2.0.2修复说明**：本仓库在 v2.0 基础上合入了安全与稳定性修复，当前版本 v2.0.2。完整说明见 [FIXES.md](./FIXES.md)。
+> **安全与稳定性修复说明**：本仓库在 v2.0 基础上合入了安全与稳定性修复，当前版本 v2.0.3。完整说明见 [FIXES.md](./FIXES.md)。
 
 ### 修复摘要
 

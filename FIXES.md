@@ -90,3 +90,16 @@
 ## 已知保留项
 
 - MCP 端点本身仍保留 `Access-Control-Allow-Origin: *`：远程 MCP 客户端需要，且该路径由随机 `secretPath` 保护。
+
+
+## v2.0.3 本地增强与修复（2026-12-23）
+- **项目级规则注入**：`project_bootstrap` 新增 `readProjectRules(dir, 4096)`，支持 `.hubrules` / `CONTEXT.md`（拒绝符号链接、`utf8.DecodeLastRune` 安全截断、附带防 Prompt 注入声明，强化工具描述引导优先调用）。
+- **长任务完成通知**：`internal/tray/tray_windows.go` 新增 `NIF_INFO` 气球通知，`exec.go` 仅在失败/超时或耗时 ≥15s 成功时弹窗降噪，`agents.go` 在任务完成/失败时弹窗。
+- **一键撤销 `undo_last_edit`**：新增第 35 个原生 MCP 工具并加入「日常文件」预设白名单；支持 `preview_only`、`max_age_minutes`（解析失败拒绝）、空检查点友好提示。
+- **配置包导出/导入与备份恢复**：新增 `/api/config/export`（支持 `?includeMemory=0`）、`/api/config/import`（严格校验 `preview`/`merge`/`replace`，读写 `projects.json`，导入前自动备份 `disabledTools` + `projects.json` + `memory/*.md`，写盘错误返回 HTTP 500）、`/api/config/restore-backup`。
+- **控制台小白引导**：`internal/admin/ui.html` 新增首次启动 3 步引导向导卡片，新增「导出配置」「导入配置」「恢复备份」按钮。
+- **测试与文档**：同步 `README.md` / `README_EN.md` 为 35 个工具，新增 `bundle_test.go` 与 `agentic_test.go`，`go test ./internal/admin/... ./internal/tools/... ./internal/mcp/...` 全部通过。
+- **通知免打扰开关**：`config.Config` 新增 `DisableNotifications`（默认 `false`），在 `exec.go` / `agents.go` 弹窗前统一检查；已接入 `/api/status`、`/api/policy` 与 `ui.html` 的「通知免打扰」开关。
+- **双向备份恢复**：`handleConfigRestoreBackup` 恢复前先保存 `pre-restore-*.json` 快照，选择备份时同时纳入 `pre-import-*` 和 `pre-restore-*` 并按修改时间取最新；`bundle_test.go` 已补充两次连续恢复来回切换的单元测试。
+- **小白体验收尾**：`ui.html` 工具栏新增「新手引导」按钮可随时重开 3 步向导，向导第 3 步集成 `#obHealthBox` 一键体检卡片与「重新体检」按钮（检测可用工具数、公网接入点配置、终端权限与通知状态）。
+- **最新构建产物**：`build-local\gemini-mcp-hub-new.exe`（`14,510,080` 字节，`2026/12/23 23:59:37`）。
