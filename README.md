@@ -12,7 +12,7 @@
 
 <p>
   仅 <strong>~9.7 MB</strong> 单文件 · 待机内存 <strong>&lt; 2 MB</strong> · 内置免费永久 Cloudflare Workers 隧道<br/>
-  34+ 原生与自定义 MCP 工具 · 7 套明亮动效主题 · Gemini 网页悬浮项目工作区 + 实时任务进度与交互选择卡
+  35 个原生与无限自定义 MCP 工具 · 7 套明亮动效主题 · Gemini 网页悬浮项目工作区 + 实时任务进度与交互选择卡
 </p>
 
 <p>
@@ -98,7 +98,7 @@
 - **Gemini 网页悬浮胶囊项目工作区（`chrome-extension/`）**：在 `gemini.google.com` 左侧自然悬浮，像 IDE 一样按本地项目文件夹归类历史对话；点 `+` 直接开启「任务」模式并自动归档；切换项目自动联动本地工作目录并可选**写入锁定**，防止 AI 误改其他项目文件。
 - **Antigravity 同款实时进度与交互选择卡 + 极速模式**：内置 `update_progress`（右下角实时可折叠任务进度清单）与 `ask_user_choice`（可点击多选/单选决策卡片），支持 **极速（Turbo）/ 平衡 / 确认** 三档执行节奏与可选自动确认网页弹窗。
 - **按项目分类的媒体产物画廊**：自动按已绑定项目归类图片/视频/音频，支持**批量多选删除（区分仅移出画廊 / 安全移入 Windows 回收站）**、一键清理失效文件、原生前置资源管理器高亮定位文件、全屏滚轮缩放灯箱、一键复制图片与双图滑动对比。
-- **原生工具开关 & 自定义本机 MCP 工具**：34 个内置原生工具均可按需一键启用/停用；更可直接可视化创建 **PowerShell 脚本 / Windows CMD / 本机 HTTP 接口** 自定义 MCP 工具，支持参数 Schema 定义与在线试运行，保存即对 Gemini 生效。
+- **原生工具开关 & 自定义本机 MCP 工具**：35 个内置原生工具均可按需一键启用/停用；更可直接可视化创建 **PowerShell 脚本 / Windows CMD / 本机 HTTP 接口** 自定义 MCP 工具，支持参数 Schema 定义与在线试运行，保存即对 Gemini 生效。
 - **零打扰后台 Computer Use & WebSocket 高清监视器（`/live`）**：内核级隐藏桌面 `WinSta0\GeminiSandbox` + 无头/沙盒隔离浏览器，绝不抢占前台键鼠；`/live` 支持 WebSocket 高清推流、触屏点击/滑动接管、多标签停靠与置顶画中画。
 
 ---
@@ -131,11 +131,11 @@ flowchart LR
 
 ---
 
-## 34 个内置原生工具一览（另支持无限自定义工具）
+## 35 个内置原生工具一览（另支持无限自定义工具）
 
 | 分类 | 工具列表 | 核心亮点 |
 | :--- | :--- | :--- |
-| **文件与代码 (9)** | `list_dir` `read_file` `batch_read` `code_outline` `write_file` `edit_file` `find_files` `grep_search` `fs_manage` | 多核并发 `grep_search`；`read_file` 自动检视图片/视频；`.ps1` 自动补 UTF-8 BOM；并发零碰撞原子检查点与一键回滚 |
+| **文件与代码 (10)** | `list_dir` `read_file` `batch_read` `code_outline` `write_file` `edit_file` `find_files` `grep_search` `fs_manage` `undo_last_edit` | 多核并发 `grep_search`；`read_file` 自动检视图片/视频；`.ps1` 自动补 UTF-8 BOM；并发零碰撞原子检查点与一键回滚；`undo_last_edit` 一键撤销上一步文件修改（支持 `preview_only` 预览与 `max_age_minutes` 安全窗口，默认 60 分钟） |
 | **工作流交互与进度 (2)** | `update_progress` `ask_user_choice` | 在 Gemini 网页版与本机控制台同步弹出可折叠实时进度卡与可点击多选决策卡，支持自定义补充说明 |
 | **媒体自检与一键预览 (1)** | `preview_media` | 本地图片高清视觉自检、视频多帧分镜 `visual_audit` 像素 + OCR 审计；自动归档至按项目分类的本地画廊并提供一键预览链接 |
 | **连招与记忆 (4)** | `project_bootstrap` `run_pipeline` `edit_and_verify` `local_memory` | 1 步摸清项目；1 次往返本机零延迟连跑 10 步；改码后自动跑测试、失败自动回滚；跨对话持久记忆 |
