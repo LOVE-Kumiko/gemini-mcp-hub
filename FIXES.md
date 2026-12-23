@@ -92,7 +92,7 @@
 - MCP 端点本身仍保留 `Access-Control-Allow-Origin: *`：远程 MCP 客户端需要，且该路径由随机 `secretPath` 保护。
 
 
-## v2.0.3 本地增强与修复（2026-12-23）
+## v2.5.0 本地增强与修复（2026-12-23）
 - **项目级规则注入**：`project_bootstrap` 新增 `readProjectRules(dir, 4096)`，支持 `.hubrules` / `CONTEXT.md`（拒绝符号链接、`utf8.DecodeLastRune` 安全截断、附带防 Prompt 注入声明，强化工具描述引导优先调用）。
 - **长任务完成通知**：`internal/tray/tray_windows.go` 新增 `NIF_INFO` 气球通知，`exec.go` 仅在失败/超时或耗时 ≥15s 成功时弹窗降噪，`agents.go` 在任务完成/失败时弹窗。
 - **一键撤销 `undo_last_edit`**：新增第 35 个原生 MCP 工具并加入「日常文件」预设白名单；支持 `preview_only`、`max_age_minutes`（解析失败拒绝）、空检查点友好提示。

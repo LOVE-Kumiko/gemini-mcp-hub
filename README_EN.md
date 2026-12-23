@@ -6,7 +6,7 @@
 
 <img src="./internal/admin/gemini-chan.png" width="108" height="108" alt="Gemini MCP Hub" />
 
-# Gemini MCP Hub v2.0.3
+# Gemini MCP Hub v2.5.0
 
 **Zero-Dependency Go Single-Binary MCP Server — Give Gemini Web, Desktop & Mobile Full Local Dev & Zero-Interference Computer Use on Windows**
 
@@ -18,14 +18,14 @@
 <p>
   <a href="./docs/SKILL-PROMPT.md">Recommended Gemini Skill Prompt</a> ·
   <a href="./cf-worker/worker.js">Cloudflare Worker Relay</a> ·
-  <a href="https://github.com/LOVE-Kumiko/gemini-mcp-hub/releases">Download v2.0.3 Releases</a>
+  <a href="https://github.com/LOVE-Kumiko/gemini-mcp-hub/releases">Download v2.5.0 Releases</a>
 </p>
 
 </div>
 
 ---
 
-> **Security & stability fixes**: this repository includes security and stability fixes on top of v2.0, current version v2.0.3. Full notes: [FIXES.md](./FIXES.md).
+> **Security & stability fixes**: this repository includes security and stability fixes on top of v2.0, current version v2.5.0. Full notes: [FIXES.md](./FIXES.md).
 
 ### Fix Summary
 

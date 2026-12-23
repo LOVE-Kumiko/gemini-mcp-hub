@@ -6,7 +6,7 @@
 
 <img src="./internal/admin/gemini-chan.png" width="108" height="108" alt="Gemini MCP Hub" />
 
-# Gemini MCP Hub v2.0.3
+# Gemini MCP Hub v2.5.0
 
 **零依赖 Go 原生单文件 · 让网页版 / 桌面端 / 手机端 Gemini 拥有本机全能开发与零打扰 Computer Use 能力**
 
@@ -18,14 +18,14 @@
 <p>
   <a href="./docs/SKILL-PROMPT.md">Gemini 技能指令模板</a> ·
   <a href="./cf-worker/worker.js">Cloudflare 永久隧道源码</a> ·
-  <a href="https://github.com/LOVE-Kumiko/gemini-mcp-hub/releases">下载 v2.0.3 最新版</a>
+  <a href="https://github.com/LOVE-Kumiko/gemini-mcp-hub/releases">下载 v2.5.0 最新版</a>
 </p>
 
 </div>
 
 ---
 
-# gemini-mcp-hub v2.0.3
+# gemini-mcp-hub v2.5.0
 
 本版本重点围绕**项目级上下文复用、后台长任务提醒、一键安全撤销、无痛迁移备份与小白首启体验**进行升级，内置原生 MCP 工具数增至 **35 个**。
 
@@ -61,7 +61,7 @@
 2. 备份旧程序与 `config.json` 后，替换为新版 `gemini-mcp-hub.exe`。
 3. 重新启动后，点击控制台工具栏的 **「新手引导」** 或刷新 Gemini 页面即可生效。
 
-> **安全与稳定性修复说明**：本仓库在 v2.0 基础上合入了安全与稳定性修复，当前版本 v2.0.3。完整说明见 [FIXES.md](./FIXES.md)。
+> **安全与稳定性修复说明**：本仓库在 v2.0 基础上合入了安全与稳定性修复，当前版本 v2.5.0。完整说明见 [FIXES.md](./FIXES.md)。
 
 ### 修复摘要
 
