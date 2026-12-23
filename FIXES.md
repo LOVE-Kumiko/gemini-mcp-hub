@@ -1,6 +1,6 @@
 # gemini-mcp-hub 修复说明
 
-本分支（`fix/security-harden`）基于上游 `shamisen-dev/gemini-mcp-hub` 的 `main`，修复了一批安全与稳定性问题。改动涉及 18 个文件（+559 / −142），并新增 4 个测试文件。
+本分支（`fix/security-harden`）基于上游 `shamisen-dev/gemini-mcp-hub` 的 `main`，修复了一批安全与稳定性问题，并补充了工具预设与危险命令确认等防护。
 
 - 分支：`fix/security-harden`
 - 提交：`55145c8` — `fix: harden admin API, tunnel and tool safety`
@@ -40,6 +40,18 @@
 - 新配置默认关闭终端执行（`disableShell: true`）；已有配置里显式的 `disableShell: false` 保持不变。
 - 浏览器调试端口不再写死 9222：从 `chromeDebugURL` 解析端口（无效回退 9222），`browser_control`、`sandbox_desktop`、管理端新标签统一使用。
 
+### 危险命令二次确认
+
+- `run_shell`、`terminal_session`、`run_script`、`manage_process(start)` 命中破坏性命令模式（递归删除、格式化磁盘、注册表/权限修改、下载管道执行、`Invoke-Expression`、关机、`taskkill /f`、`shutil.rmtree` 等）时，首次调用不执行并返回 `[needs_confirmation]`；必须由用户明确同意后带 `confirm: true` 重试（`internal/tools/exec_guard.go`）。
+
+### 浏览器内网拦截
+
+- `browser_control` 的 `navigate` / `new_tab` 默认阻止回环、私网、链路本地、CGNAT 及非 `http(s)` 协议（`file://`、`javascript:`、`chrome://` 等），重定向到内网地址同样拦截；新增配置 `browserBlockPrivate`（默认 `true`）与 `browserAllowedHosts` 白名单（`internal/tools/browser_guard.go`）。
+
+### 工具预设
+
+- 管理端新增一键工具预设（`POST /api/tools/preset`）：`writing`（仅读写文件/搜索/记忆 6 个工具）、`coding`（关闭桌面/浏览器/媒体预览工具）、`full`（全部启用）；自定义工具始终保留。
+
 ## 稳定性修复
 
 ### 资源占用
@@ -72,6 +84,8 @@
 - `internal/mcp/health_test.go`：`/health` 不泄露配置。
 - `internal/security/security_test.go`：敏感路径判断、路径解析。
 - `internal/tools/files_test.go`：`edit_file` 的 `replace_all` 行为（默认拒绝多处匹配，开启后全部替换）。
+- `internal/tools/browser_guard_test.go`：浏览器私网/协议拦截与白名单。
+- `internal/tools/exec_guard_test.go`：危险命令确认与安全命令放行。
 
 ## 已知保留项
 

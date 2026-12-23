@@ -1035,6 +1035,10 @@
           <button class="sw" id="swAutoApprove" onclick="togglePolicy('autoApproveWeb')"></button>
         </div>
         <div class="sw-row">
+          <div><div style="font-size:13.5px;font-weight:700">拦截浏览器访问内网</div><div style="font-size:12px;color:var(--ink2)">阻止 browser_control 打开回环/私网/链路本地地址（白名单写在 browserAllowedHosts）</div></div>
+          <button class="sw" id="swBrowserBlockPrivate" onclick="togglePolicy('browserBlockPrivate')"></button>
+        </div>
+        <div class="sw-row">
           <div><div style="font-size:13.5px;font-weight:700">开机自动启动</div><div style="font-size:12px;color:var(--ink2)">后台静默托盘常驻</div></div>
           <button class="sw" id="swAutostart" onclick="toggleAutostart()"></button>
         </div>
@@ -2121,6 +2125,9 @@ function renderMediaFilterBar() {
         <button class="mf-chip ${toolFilter === "custom" ? "active" : ""}" onclick="setToolFilter('custom')"><span class="dot" style="background:var(--accent)"></span><span>自定义</span><span class="cnt">${cusCnt}</span></button>
       </div>
       <div class="mf-right">
+        <button class="pill-btn" style="height:28px;padding:0 10px;font-size:12px" onclick="applyToolPreset('writing')" title="只保留读写文件/搜索/记忆等 6 个工具">写作精简</button>
+        <button class="pill-btn" style="height:28px;padding:0 10px;font-size:12px" onclick="applyToolPreset('coding')" title="关闭桌面/浏览器/媒体预览工具">代码开发</button>
+        <button class="pill-btn" style="height:28px;padding:0 10px;font-size:12px" onclick="applyToolPreset('full')" title="启用全部工具">全功能</button>
         <button class="pill-btn primary" style="height:28px;padding:0 12px;font-size:12px" onclick="openCustomToolModal()">+ 新建自定义工具</button>
       </div>
     `;
@@ -2497,6 +2504,14 @@ async function toggleToolEnabled(name, enabled) {
     loadStatus();
   } catch (e) { toast(e.message, true); }
 }
+async function applyToolPreset(preset) {
+  try {
+    const res = await api("/api/tools/preset", "POST", { preset });
+    toast(`已应用工具预设：${preset}（${res.enabledCount ?? ""} 个可用，刷新 Gemini 页面后生效）`);
+    await loadTools();
+    loadStatus();
+  } catch (e) { toast(e.message, true); }
+}
 async function runToolTest(name) {
   const args = {};
   document.querySelectorAll(".tool-test-arg").forEach(inp => {
@@ -2844,6 +2859,7 @@ function renderDrawer() {
   document.getElementById("swDisableShell").classList.toggle("on", !!statusData.disableShell);
   document.getElementById("swForeground").classList.toggle("on", !!statusData.allowForegroundInput);
   document.getElementById("swAutoApprove").classList.toggle("on", !!statusData.autoApproveWeb);
+  document.getElementById("swBrowserBlockPrivate").classList.toggle("on", statusData.browserBlockPrivate !== false);
   document.getElementById("swAutostart").classList.toggle("on", !!statusData.autostart);
   document.getElementById("sysRuntimeInfo").textContent =
     `内存 ${Number(statusData.memAllocMB || 0).toFixed(1)} MB · 运行 ${fmtUp(statusData.uptimeSec)}`;
@@ -2883,7 +2899,7 @@ async function setExecMode(m) {
   } catch (e) { toast(e.message, true); }
 }
 async function togglePolicy(key) {
-  const next = !(key === "workspaceLock" ? statusData.workspaceLock !== false : !!statusData[key]);
+  const next = !(key === "workspaceLock" ? statusData.workspaceLock !== false : key === "browserBlockPrivate" ? statusData.browserBlockPrivate !== false : !!statusData[key]);
   try {
     await api("/api/policy", "POST", { [key]: next });
     statusData[key] = next;

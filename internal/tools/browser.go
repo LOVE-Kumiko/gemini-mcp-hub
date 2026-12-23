@@ -25,7 +25,7 @@ func removeFileDirect(p string)                   { _ = os.Remove(p) }
 func (b *Bundle) registerBrowserTools(s *mcp.Server) {
 	s.Register(&mcp.ToolDef{
 		Name:        "browser_control",
-		Description: "Zero-Interference Browser Computer Use via Chrome DevTools Protocol (defaults to invisible background headless mode so it NEVER steals focus or pops windows on the user's screen; also supports mode='sandbox' to run FULL GPU Chrome strictly inside the hidden WinSta0\\GeminiSandbox desktop!). Supports Set-of-Mark 'annotate' -> click_id/type_id/select_id, 20-step 'steps' batch macros, Retina 'set_viewport' (width/height/dpr), automatic JS error capture + 'dom_audit', 'screenshot(save_path=...)' auto-publishing preview_url + visual_audit + dom_audit, and clean 'close'.",
+		Description: "Zero-Interference Browser Computer Use via Chrome DevTools Protocol (defaults to invisible background headless mode so it NEVER steals focus or pops windows on the user's screen; also supports mode='sandbox' to run FULL GPU Chrome strictly inside the hidden WinSta0\\GeminiSandbox desktop!). Supports Set-of-Mark 'annotate' -> click_id/type_id/select_id, 20-step 'steps' batch macros, Retina 'set_viewport' (width/height/dpr), automatic JS error capture + 'dom_audit', 'screenshot(save_path=...)' auto-publishing preview_url + visual_audit + dom_audit, and clean 'close'. navigate/new_tab block private/loopback/link-local URLs by default (browserBlockPrivate) unless whitelisted in browserAllowedHosts.",
 		InputSchema: schemaObj(map[string]any{
 			"action":           schemaStr("One of: list_tabs, new_tab, close_tab, navigate, back, set_viewport, annotate, click_id, type_id, select_id, click_selector, type_selector, select_selector, scroll, get_text, eval_js, dom_audit, screenshot, steps, close"),
 			"mode":             schemaStr("Browser isolation mode when auto-launching: 'headless' (default, completely invisible), 'sandbox' (full GPU Chrome inside hidden WinSta0\\GeminiSandbox desktop, watchable in Dashboard), or 'visible' (only if user explicitly asks to see a window on main desktop)"),
@@ -566,6 +566,9 @@ func (b *Bundle) execBrowserStep(ctx context.Context, sess *cdpSession, tabTitle
 		if u == "" {
 			return nil, "", errors.New("url is required")
 		}
+		if err := b.validateBrowserURL(u); err != nil {
+			return nil, "", err
+		}
 		if intArg(step, "width", 0) > 0 || intArg(step, "height", 0) > 0 || floatArg(step, "dpr", 0) > 0 {
 			_ = sess.setViewport(intArg(step, "width", 1280), intArg(step, "height", 900), floatArg(step, "dpr", 1))
 		}
@@ -580,6 +583,15 @@ func (b *Bundle) execBrowserStep(ctx context.Context, sess *cdpSession, tabTitle
 				wms = 5000
 			}
 			time.Sleep(time.Duration(wms) * time.Millisecond)
+		}
+		// Re-check the final URL so a redirect into a private address is blocked too.
+		if cur, cErr := sess.evalValue("location.href"); cErr == nil {
+			if curURL, ok := cur.(string); ok && curURL != "" {
+				if err := b.validateBrowserURL(curURL); err != nil {
+					_, _ = sess.call("Page.navigate", map[string]any{"url": "about:blank"})
+					return nil, "", fmt.Errorf("navigation blocked after redirect: %w", err)
+				}
+			}
 		}
 		return map[string]any{"ok": true, "action": "navigate", "url": u, "cdp": string(res)}, "", nil
 
@@ -844,6 +856,9 @@ func (b *Bundle) handleBrowserControl(ctx context.Context, args map[string]any) 
 		targetURL := strings.ReplaceAll(strings.TrimSpace(strArg(args, "url", "about:blank")), " ", "%20")
 		if targetURL == "" {
 			targetURL = "about:blank"
+		}
+		if err := b.validateBrowserURL(targetURL); err != nil {
+			return nil, err
 		}
 		base := strings.TrimRight(b.cfgMgr.Get().ChromeDebugURL, "/")
 		req, _ := http.NewRequestWithContext(ctx, http.MethodPut, base+"/json/new?"+targetURL, nil)

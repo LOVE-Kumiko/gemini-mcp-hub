@@ -29,9 +29,10 @@
 
 ### Fix Summary
 
-- **Security**: same-origin checks for admin APIs and `/live`, wildcard CORS removed, tunnel URL must be `https://`, `/health` minimized, sensitive path detection rewritten, custom tool and read-only constraints, tighter default workspace, shell disabled by default (`disableShell: true`).
+- **Security**: same-origin checks for admin APIs and `/live`, wildcard CORS removed, tunnel URL must be `https://`, `/health` minimized, sensitive path detection rewritten, custom tool and read-only constraints, tighter default workspace, shell disabled by default (`disableShell: true`); destructive commands in `run_shell` / `run_script` / `terminal_session` / `manage_process` require `confirm: true`; `browser_control` blocks loopback/private/link-local URLs by default (`browserBlockPrivate`, allowlist via `browserAllowedHosts`).
 - **Stability**: removed the 24MB memory cap and frequent GC/`TrimWorkingSet`; fixed Worker streaming responses and chunked request bodies; terminal timeouts drain output and include a `close` hint; `edit_file` adds optional `replace_all` (default `false`); `delete_file` errors when the recycle bin fails; `read_file` stops at `end_line`.
-- **Tests**: 5 new test files; `go build ./...`, `go vet ./...`, `go test ./...`, and `node --check cf-worker/worker.js` all pass.
+- **Tool presets**: one-click presets in the dashboard (Writing / Coding / Full, `POST /api/tools/preset`); custom tools are always kept.
+- **Tests**: 7 new test files; `go build ./...`, `go vet ./...`, `go test ./...`, and `node --check cf-worker/worker.js` all pass.
 
 ## Visual Showcase
 

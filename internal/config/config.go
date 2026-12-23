@@ -34,6 +34,8 @@ type Config struct {
 	AgyPath             string   `json:"agyPath"`
 	AgyDefaultModel     string   `json:"agyDefaultModel"`
 	ChromeDebugURL      string   `json:"chromeDebugUrl"`
+	BrowserBlockPrivate bool     `json:"browserBlockPrivate"`
+	BrowserAllowedHosts []string `json:"browserAllowedHosts,omitempty"`
 	VisionAPIKey        string   `json:"visionApiKey,omitempty"`
 	VisionModel         string   `json:"visionModel,omitempty"`
 	LogDir              string   `json:"logDir"`
@@ -82,6 +84,7 @@ func DefaultConfig(baseDir string) *Config {
 		AgyPath:             filepath.Join(localAppData, "agy", "bin", "agy.exe"),
 		AgyDefaultModel:     "",
 		ChromeDebugURL:      "http://127.0.0.1:9222",
+		BrowserBlockPrivate: true,
 		VisionAPIKey:        "",
 		VisionModel:         "gemini-2.5-flash",
 		LogDir:              filepath.Join(baseDir, "logs"),
@@ -189,6 +192,22 @@ func normalize(cfg *Config, baseDir string) {
 		cfg.UITheme = "windchime"
 	}
 	cfg.RelayBaseURL = strings.TrimRight(strings.TrimSpace(cfg.RelayBaseURL), "/")
+	if len(cfg.BrowserAllowedHosts) > 0 {
+		seenHosts := make(map[string]struct{}, len(cfg.BrowserAllowedHosts))
+		cleanHosts := make([]string, 0, len(cfg.BrowserAllowedHosts))
+		for _, h := range cfg.BrowserAllowedHosts {
+			h = strings.ToLower(strings.TrimSpace(h))
+			if h == "" {
+				continue
+			}
+			if _, ok := seenHosts[h]; ok {
+				continue
+			}
+			seenHosts[h] = struct{}{}
+			cleanHosts = append(cleanHosts, h)
+		}
+		cfg.BrowserAllowedHosts = cleanHosts
+	}
 	if len(cfg.DisabledTools) > 0 {
 		seen := make(map[string]struct{}, len(cfg.DisabledTools))
 		clean := make([]string, 0, len(cfg.DisabledTools))
@@ -213,6 +232,7 @@ func (m *Manager) Get() Config {
 	cp := *m.cfg
 	cp.AllowedRoots = append([]string(nil), m.cfg.AllowedRoots...)
 	cp.DisabledTools = append([]string(nil), m.cfg.DisabledTools...)
+	cp.BrowserAllowedHosts = append([]string(nil), m.cfg.BrowserAllowedHosts...)
 	return cp
 }
 

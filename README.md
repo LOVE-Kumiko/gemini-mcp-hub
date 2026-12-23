@@ -29,9 +29,10 @@
 
 ### 修复摘要
 
-- **安全**：管理接口与 `/live` 增加同源校验、去掉通配 CORS、隧道地址强制 `https://`、`/health` 信息收敛、敏感路径识别重写、自定义工具与只读模式约束、默认工作区收紧、默认关闭终端执行（`disableShell: true`）。
+- **安全**：管理接口与 `/live` 增加同源校验、去掉通配 CORS、隧道地址强制 `https://`、`/health` 信息收敛、敏感路径识别重写、自定义工具与只读模式约束、默认工作区收紧、默认关闭终端执行（`disableShell: true`）；`run_shell` / `run_script` / `terminal_session` / `manage_process` 命中破坏性命令时需 `confirm: true` 二次确认；`browser_control` 默认拦截回环/私网/链路本地地址（`browserBlockPrivate`，可用 `browserAllowedHosts` 加白）。
 - **稳定性**：移除 24MB 内存硬限制与频繁 GC/`TrimWorkingSet`；修复 Worker 流式响应与分块请求；终端超时排空并附带 `close` 提示；`edit_file` 新增 `replace_all`（默认 `false`）；`delete_file` 回收站失败即报错；`read_file` 到 `end_line` 即停。
-- **测试**：新增 5 个测试文件；`go build ./...`、`go vet ./...`、`go test ./...`、`node --check cf-worker/worker.js` 全部通过。
+- **工具预设**：管理端新增「写作精简 / 代码开发 / 全功能」一键预设（`POST /api/tools/preset`），自定义工具始终保留。
+- **测试**：新增 7 个测试文件；`go build ./...`、`go vet ./...`、`go test ./...`、`node --check cf-worker/worker.js` 全部通过。
 
 ## 界面预览
 

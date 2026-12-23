@@ -100,6 +100,7 @@ func (a *Server) Handler() http.Handler {
 	mux.HandleFunc("/api/status", a.handleStatus)
 	mux.HandleFunc("/api/tools", a.handleTools)
 	mux.HandleFunc("/api/tools/toggle", a.handleToolToggle)
+	mux.HandleFunc("/api/tools/preset", a.handleToolPreset)
 	mux.HandleFunc("/api/tools/custom/save", a.handleCustomToolSave)
 	mux.HandleFunc("/api/tools/custom/delete", a.handleCustomToolDelete)
 	mux.HandleFunc("/api/tools/custom/test", a.handleCustomToolTest)
@@ -238,6 +239,8 @@ func (a *Server) handleStatus(w http.ResponseWriter, _ *http.Request) {
 		"workspaceLock":        cfg.WorkspaceLock,
 		"executionMode":        cfg.ExecutionMode,
 		"autoApproveWeb":       cfg.AutoApproveWeb,
+		"browserBlockPrivate":  cfg.BrowserBlockPrivate,
+		"browserAllowedHosts":  cfg.BrowserAllowedHosts,
 		"uiTheme":              cfg.UITheme,
 		"defaultWorkspaceDir":  cfg.DefaultWorkspaceDir,
 		"preventSleep":         cfg.PreventSleep,
@@ -318,6 +321,71 @@ func (a *Server) handleTools(w http.ResponseWriter, _ *http.Request) {
 	})
 }
 
+// handleToolPreset applies a one-click tool visibility preset by rewriting
+// DisabledTools. Presets: writing (read/write/search/memory only), coding
+// (desktop/browser/media tools off), full (everything on). Custom tools are
+// always kept enabled.
+func (a *Server) handleToolPreset(w http.ResponseWriter, r *http.Request) {
+	if r.Method != http.MethodPost {
+		http.Error(w, "POST required", http.StatusMethodNotAllowed)
+		return
+	}
+	var body struct {
+		Preset string `json:"preset"`
+	}
+	if err := json.NewDecoder(r.Body).Decode(&body); err != nil {
+		http.Error(w, err.Error(), http.StatusBadRequest)
+		return
+	}
+	preset := strings.ToLower(strings.TrimSpace(body.Preset))
+	all := a.mcpSrv.ListTools()
+	var disabled []string
+	switch preset {
+	case "full":
+		disabled = nil
+	case "writing":
+		allowed := map[string]bool{
+			"read_file": true, "write_file": true, "edit_file": true,
+			"find_files": true, "grep_search": true, "local_memory": true,
+		}
+		for _, t := range all {
+			if t.IsCustom || allowed[t.Name] {
+				continue
+			}
+			disabled = append(disabled, t.Name)
+		}
+	case "coding":
+		for _, t := range all {
+			switch t.Name {
+			case "desktop_input", "desktop_clipboard", "window_control", "sandbox_desktop", "browser_control", "preview_media":
+				disabled = append(disabled, t.Name)
+			}
+		}
+	default:
+		http.Error(w, "preset must be one of: writing, coding, full", http.StatusBadRequest)
+		return
+	}
+	if err := a.cfgMgr.Update(func(c *config.Config) {
+		c.DisabledTools = disabled
+	}); err != nil {
+		http.Error(w, err.Error(), http.StatusInternalServerError)
+		return
+	}
+	enabledCount := len(all) - len(disabled)
+	a.log.Info("admin", "Applied tool preset from Admin UI", map[string]any{
+		"preset":        preset,
+		"disabledCount": len(disabled),
+		"enabledCount":  enabledCount,
+	})
+	writeJSON(w, map[string]any{
+		"ok":            true,
+		"preset":        preset,
+		"disabledTools": disabled,
+		"enabledCount":  enabledCount,
+		"toolCount":     len(all),
+	})
+}
+
 func (a *Server) handleLogs(w http.ResponseWriter, r *http.Request) {
 	level := r.URL.Query().Get("level")
 	contains := r.URL.Query().Get("q")
@@ -389,6 +457,7 @@ func (a *Server) handlePolicy(w http.ResponseWriter, r *http.Request) {
 		WorkspaceLock        *bool   `json:"workspaceLock"`
 		ExecutionMode        *string `json:"executionMode"`
 		AutoApproveWeb       *bool   `json:"autoApproveWeb"`
+		BrowserBlockPrivate  *bool   `json:"browserBlockPrivate"`
 		UITheme              *string `json:"uiTheme"`
 	}
 	if err := json.NewDecoder(r.Body).Decode(&body); err != nil {
@@ -417,6 +486,9 @@ func (a *Server) handlePolicy(w http.ResponseWriter, r *http.Request) {
 		if body.AutoApproveWeb != nil {
 			c.AutoApproveWeb = *body.AutoApproveWeb
 		}
+		if body.BrowserBlockPrivate != nil {
+			c.BrowserBlockPrivate = *body.BrowserBlockPrivate
+		}
 		if body.UITheme != nil {
 			switch strings.ToLower(strings.TrimSpace(*body.UITheme)) {
 			case "ukiyo", "mincho", "stained", "manga", "windchime", "ramune", "station":
@@ -436,6 +508,7 @@ func (a *Server) handlePolicy(w http.ResponseWriter, r *http.Request) {
 		"workspaceLock":        cur.WorkspaceLock,
 		"executionMode":        cur.ExecutionMode,
 		"autoApproveWeb":       cur.AutoApproveWeb,
+		"browserBlockPrivate":  cur.BrowserBlockPrivate,
 	})
 	writeJSON(w, map[string]any{
 		"ok":                  true,
