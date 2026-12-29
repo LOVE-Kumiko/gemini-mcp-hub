@@ -103,3 +103,15 @@
 - **双向备份恢复**：`handleConfigRestoreBackup` 恢复前先保存 `pre-restore-*.json` 快照，选择备份时同时纳入 `pre-import-*` 和 `pre-restore-*` 并按修改时间取最新；`bundle_test.go` 已补充两次连续恢复来回切换的单元测试。
 - **小白体验收尾**：`ui.html` 工具栏新增「新手引导」按钮可随时重开 3 步向导，向导第 3 步集成 `#obHealthBox` 一键体检卡片与「重新体检」按钮（检测可用工具数、公网接入点配置、终端权限与通知状态）。
 - **最新构建产物**：`build-local\gemini-mcp-hub-new.exe`（`14,510,080` 字节，`2026/12/23 23:59:37`）。
+
+## v2.6.0 安全加固与可观测性（2026-12-29）
+
+- **项目级安全策略**：`config.Config` 新增 `projectPolicies`（`ProjectPolicy`：`preset` / `readOnly` / `disableShell` / `executionMode` / `disabledTools` / `allowedTools` / `safeCommands`），按当前工作区路径计算生效值（`EffectiveReadOnly`、`EffectiveDisableShell`、`EffectiveDisabledTools`、`EffectiveSafeCommands`、`EffectiveExecutionMode`）；管理端新增 `POST /api/projects/policy`，改完同步写回配置。
+- **命令白名单与执行模式**：新增 `executionMode`（默认 `balanced`，可选 `turbo` / `confirm`，通过 MCP instructions 与工具列表后缀提示模型）、`allowWhitelistedShell`（默认 `true`）与 `safeCommandWhitelist`（默认 `DefaultSafeCommands()`）。`IsSafeWhitelistedCommand` 只放行严格匹配白名单前缀、且不含管道/重定向/子 shell 展开与危险参数的单一命令；只读模式下只放行 `git status` / `git diff` / `go version` 等观察型命令（`IsReadOnlySafeCommand`）；未命中白名单时按 `disableShell` / 只读策略拒绝执行。
+- **审计时间线**：`internal/security` 新增 `AuditEvent`、`WithAuditContext`、`RecordAuditCall`、`ListAuditTimeline`，记录工具名、工作区、耗时、是否出错、脱敏后的错误摘要与截断后的参数摘要，保留最近 250 条并落盘 `audit-timeline.jsonl`（启动时加载尾部）；`internal/mcp/protocol.go` 在工具执行处接线；管理端新增 `GET /api/audit/timeline`，控制台新增审计时间线视图（可按「仅变更」过滤、按工具筛选）。
+- **公网隧道熔断**：配置新增 `publicCircuitOpen` / `publicCircuitUntil`，管理端策略接口可一键开启/关闭；`internal/tunnel/tunnel.go` 的重连循环在熔断期内跳过出站连接并每 5 秒检查一次，到期自动恢复。
+- **媒体自动压缩**：配置新增 `autoCompressMedia`（默认 `true`）与 `mediaCompressQuality`（默认 `82`）；`internal/media/inspect.go` 新增 `CompressImageBytes` / `CompressImageBase64`，在图片读取与预览路径（`files` / `browser` / `desktop` / `sandbox`）按配置自动压缩；PNG 压缩后尺寸不变时保持原图，GIF 保持原样。
+- **选择器热更新**：管理端新增 `GET/POST /api/ext/selectors`（合并默认值后原子写回）；扩展 `content.js` 把选择器缓存到 `chrome.storage`，并随每 8 秒一次的 `loadProjects` 轮询重新拉取，`queryAllByKey` 对每个选择器单独容错并去重；`chrome-extension/` 与 `internal/admin/ext/` 两份副本保持一致。
+- **检查更新**：配置新增 `updateRepo`（默认 `LOVE-Kumiko/gemini-mcp-hub`），管理端新增 `GET /api/update/check` 查询 GitHub Releases 最新版本并用 `compareSemver` 比较；控制台新增「检查更新」按钮，已是最新时显示当前版本。
+- **版本号与文档**：`ServerVersion`、两份 `manifest.json` 统一为 **v2.6.0**；`README.md` / `README_EN.md` 增加 v2.6.0 新增说明并保留 v2.5.0 更新记录，体积文案改为与 release 产物一致的 `~9.4 MB`。
+- **验证**：`go build ./...`、`go vet ./...`、`go test ./...`、`node --check`（扩展与 Worker）全部通过。

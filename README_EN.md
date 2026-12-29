@@ -11,7 +11,7 @@
 **Zero-Dependency Go Single-Binary MCP Server — Give Gemini Web, Desktop & Mobile Full Local Dev & Zero-Interference Computer Use on Windows**
 
 <p>
-  <strong>~9.7 MB</strong> single <code>.exe</code> · <strong>&lt; 2 MB</strong> idle RAM · Free permanent Cloudflare Workers tunnel<br/>
+  <strong>~9.4 MB</strong> single <code>.exe</code> · <strong>&lt; 2 MB</strong> idle RAM · Free permanent Cloudflare Workers tunnel<br/>
   35+ native &amp; custom MCP tools · 7 bright animated themes · Floating Gemini Web project workspace, live progress &amp; choice cards
 </p>
 

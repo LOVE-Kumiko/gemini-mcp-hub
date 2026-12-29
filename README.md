@@ -11,7 +11,7 @@
 **零依赖 Go 原生单文件 · 让网页版 / 桌面端 / 手机端 Gemini 拥有本机全能开发与零打扰 Computer Use 能力**
 
 <p>
-  仅 <strong>~9.7 MB</strong> 单文件 · 待机内存 <strong>&lt; 2 MB</strong> · 内置免费永久 Cloudflare Workers 隧道<br/>
+  仅 <strong>~9.4 MB</strong> 单文件 · 待机内存 <strong>&lt; 2 MB</strong> · 内置免费永久 Cloudflare Workers 隧道<br/>
   35 个原生与无限自定义 MCP 工具 · 7 套明亮动效主题 · Gemini 网页悬浮项目工作区 + 实时任务进度与交互选择卡
 </p>
 
@@ -120,7 +120,7 @@
 
 | 特性 | 传统脚本 / Node 桥接方案 | **Gemini MCP Hub (Go Native)** |
 | :--- | :--- | :--- |
-| **部署体积** | 60–150 MB（含运行时、`node_modules`、`cloudflared`） | **~9.7 MB 单文件 `.exe`，零外部依赖** |
+| **部署体积** | 60–150 MB（含运行时、`node_modules`、`cloudflared`） | **~9.4 MB 单文件 `.exe`，零外部依赖** |
 | **常驻进程** | 2–3 个进程，占用 40–150 MB 内存 | **1 个原生进程，待机 < 2 MB / 活跃 ~6 MB** |
 | **永久公网地址** | 临时隧道重启即失效，或需购买独立域名 | **内置 Cloudflare Workers Free + SQLite DO 永久固定 `*.workers.dev`** |
 | **多项目与工作区隔离** | 对话混在一起，AI 容易写串目录 | **Gemini 网页悬浮项目工作区 + 活跃目录写入锁，切换项目即切工作区** |
