@@ -938,7 +938,8 @@ func (b *Bundle) handleBrowserControl(ctx context.Context, args map[string]any) 
 		bJSON, _ := json.MarshalIndent(map[string]any{"ok": true, "target_id": tabs[idx].ID, "completed_steps": len(stepResults), "results": stepResults}, "", "  ")
 		items := []mcp.ContentItem{{Type: "text", Text: string(bJSON)}}
 		if lastShot != "" {
-			items = append(items, mcp.ContentItem{Type: "image", Data: lastShot, MimeType: "image/png"})
+			imgData, imgMIME := media.CompressImageBase64(lastShot, "image/png")
+			items = append(items, mcp.ContentItem{Type: "image", Data: imgData, MimeType: imgMIME})
 		}
 		return &mcp.ToolResult{Content: items}, nil
 	}
@@ -966,7 +967,8 @@ func (b *Bundle) handleBrowserControl(ctx context.Context, args map[string]any) 
 	bJSON, _ := json.MarshalIndent(res, "", "  ")
 	items := []mcp.ContentItem{{Type: "text", Text: string(bJSON)}}
 	if shot != "" {
-		items = append(items, mcp.ContentItem{Type: "image", Data: shot, MimeType: "image/png"})
+		imgData, imgMIME := media.CompressImageBase64(shot, "image/png")
+		items = append(items, mcp.ContentItem{Type: "image", Data: imgData, MimeType: imgMIME})
 	}
 	return &mcp.ToolResult{Content: items}, nil
 }

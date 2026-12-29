@@ -672,7 +672,9 @@ func (b *Bundle) handleDesktopScreenshot(ctx context.Context, args map[string]an
 
 	cfg := b.cfgMgr.Get()
 	if strings.TrimSpace(cfg.VisionAPIKey) != "" || strings.TrimSpace(os.Getenv("GEMINI_API_KEY")) != "" {
-		if rev, err := media.ReviewWithVisionAPI(ctx, cfg.VisionAPIKey, cfg.VisionModel, "image", base64.StdEncoding.EncodeToString(pngBytes), "image/png"); rev != "" {
+	outBytes, outMIME := media.CompressImageBytes(pngBytes, "image/png")
+	outB64 := base64.StdEncoding.EncodeToString(outBytes)
+	if rev, err := media.ReviewWithVisionAPI(ctx, cfg.VisionAPIKey, cfg.VisionModel, "image", outB64, outMIME); rev != "" {
 			payload["ai_vision_review"] = rev
 		} else if err != nil {
 			payload["ai_vision_error"] = err.Error()
@@ -680,10 +682,11 @@ func (b *Bundle) handleDesktopScreenshot(ctx context.Context, args map[string]an
 	}
 
 	rawJSON, _ := json.MarshalIndent(payload, "", "  ")
+	outBytes, outMIME := media.CompressImageBytes(pngBytes, "image/png")
 	return &mcp.ToolResult{
 		Content: []mcp.ContentItem{
 			{Type: "text", Text: string(rawJSON)},
-			{Type: "image", Data: base64.StdEncoding.EncodeToString(pngBytes), MimeType: "image/png"},
+			{Type: "image", Data: base64.StdEncoding.EncodeToString(outBytes), MimeType: outMIME},
 		},
 	}, nil
 }
@@ -1087,10 +1090,11 @@ func (b *Bundle) handleDesktopInput(_ context.Context, args map[string]any) (*mc
 	if boolArg(args, "screenshot_after", false) {
 		time.Sleep(200 * time.Millisecond)
 		if pngBytes, _, _, _, _, err := captureScreenPNG(0, 0, 0, 0, true, 1400); err == nil {
+			outBytes, outMIME := media.CompressImageBytes(pngBytes, "image/png")
 			items = append(items, mcp.ContentItem{
 				Type:     "image",
-				Data:     base64.StdEncoding.EncodeToString(pngBytes),
-				MimeType: "image/png",
+				Data:     base64.StdEncoding.EncodeToString(outBytes),
+				MimeType: outMIME,
 			})
 		}
 	}

@@ -137,6 +137,19 @@ func (c *Client) Run(ctx context.Context) {
 			}
 		}
 
+		if cfg.IsPublicCircuitActive() {
+			c.setState(false, "public circuit breaker active")
+			c.log.Warn("tunnel", "Public relay circuit breaker is open; skipping outbound connection")
+			select {
+			case <-ctx.Done():
+				return
+			case <-c.triggerCh:
+				backoff = time.Second
+				continue
+			case <-time.After(5 * time.Second):
+				continue
+			}
+		}
 		wsURL := strings.Replace(cfg.RelayBaseURL, "https://", "wss://", 1)
 		wsURL = strings.Replace(wsURL, "http://", "ws://", 1)
 		wsURL = strings.TrimRight(wsURL, "/") + "/__tunnel"

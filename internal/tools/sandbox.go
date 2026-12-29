@@ -287,8 +287,10 @@ func (b *Bundle) buildWindowCaptureResult(
 	}
 
 	cfg := b.cfgMgr.Get()
+	outBytes, outMIME := media.CompressImageBytes(pngBytes, "image/png")
+	outB64 := base64.StdEncoding.EncodeToString(outBytes)
 	if strings.TrimSpace(cfg.VisionAPIKey) != "" || strings.TrimSpace(os.Getenv("GEMINI_API_KEY")) != "" {
-		if rev, err := media.ReviewWithVisionAPI(ctx, cfg.VisionAPIKey, cfg.VisionModel, "image", base64.StdEncoding.EncodeToString(pngBytes), "image/png"); rev != "" {
+		if rev, err := media.ReviewWithVisionAPI(ctx, cfg.VisionAPIKey, cfg.VisionModel, "image", outB64, outMIME); rev != "" {
 			payload["ai_vision_review"] = rev
 		} else if err != nil {
 			payload["ai_vision_error"] = err.Error()
@@ -299,7 +301,7 @@ func (b *Bundle) buildWindowCaptureResult(
 	return &mcp.ToolResult{
 		Content: []mcp.ContentItem{
 			{Type: "text", Text: string(rawJSON)},
-			{Type: "image", Data: base64.StdEncoding.EncodeToString(pngBytes), MimeType: "image/png"},
+			{Type: "image", Data: outB64, MimeType: outMIME},
 		},
 	}, nil
 }

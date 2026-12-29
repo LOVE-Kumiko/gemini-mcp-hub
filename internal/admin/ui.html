@@ -983,6 +983,7 @@
         <div class="sub-bar">
           <div class="sub-seg" id="logModeSeg">
             <button class="active" onclick="setLogSub('logs')">实时调用日志</button>
+            <button onclick="setLogSub('timeline')">操作审计时间线</button>
             <button onclick="setLogSub('checkpoints')">文件安全快照</button>
           </div>
           <div style="display:flex;align-items:center;gap:8px;flex-wrap:wrap" id="logFilters">
@@ -1000,6 +1001,16 @@
         <div class="card-surface" id="logsCard">
           <div class="log-list" id="logList"></div>
           <div class="log-detail mono" id="logDetail">点击任意一条记录查看完整参数与详情</div>
+        </div>
+        <div class="card-surface" id="timelineCard" style="display:none;flex-direction:column">
+          <div style="display:flex;align-items:center;gap:8px;padding:12px 14px;border-bottom:1px solid var(--line);flex-wrap:wrap">
+            <input class="sub-input" id="auditSearch" placeholder="按工具名 / 工作区 / 文件路径筛选…" oninput="loadAuditTimeline()" style="flex:1;min-width:180px" />
+            <label style="display:flex;align-items:center;gap:6px;font-size:12.5px;color:var(--ink2);cursor:pointer;user-select:none">
+              <input type="checkbox" id="auditOnlyMut" onchange="loadAuditTimeline()" /> 仅看有文件改动的调用
+            </label>
+            <button class="d-mini-btn" onclick="loadAuditTimeline()">刷新</button>
+          </div>
+          <div class="log-list" id="timelineList"></div>
         </div>
         <div class="card-surface" id="cpCard" style="display:none">
           <div class="log-list" id="cpList"></div>
@@ -1055,6 +1066,27 @@
           <button class="sw" id="swDisableShell" onclick="togglePolicy('disableShell')"></button>
         </div>
         <div class="sw-row">
+          <div><div style="font-size:13.5px;font-weight:700">放行安全命令白名单</div><div style="font-size:12px;color:var(--ink2)">禁用终端时仍允许 git status、go test 等安全前缀</div></div>
+          <button class="sw" id="swAllowWhitelistedShell" onclick="togglePolicy('allowWhitelistedShell')"></button>
+        </div>
+        <div style="margin:6px 0 10px">
+          <textarea class="sub-input mono" id="safeCmdWhitelistInput" rows="3" placeholder="每行一个安全命令前缀，如 git status" style="width:100%;min-height:64px;padding:8px;border-radius:8px;resize:vertical;box-sizing:border-box"></textarea>
+          <div style="display:flex;justify-content:flex-end;margin-top:6px">
+            <button class="d-mini-btn" onclick="saveSafeCommandWhitelist()">保存白名单</button>
+          </div>
+        </div>
+        <div style="padding:10px;border-radius:10px;border:1px solid var(--line);margin:6px 0 10px;background:rgba(125,125,125,0.04)">
+          <div style="display:flex;align-items:center;justify-content:space-between;gap:8px;margin-bottom:6px">
+            <span style="font-size:13px;font-weight:700">公网临时熔断开关</span>
+            <span class="mono" id="circuitStatusText" style="font-size:11.5px;color:var(--ink2)">正常放行</span>
+          </div>
+          <div style="display:flex;gap:6px;flex-wrap:wrap">
+            <button class="d-mini-btn danger" onclick="setPublicCircuit(true, 60)">熔断 1 小时</button>
+            <button class="d-mini-btn danger" onclick="setPublicCircuit(true, 0)">持续熔断</button>
+            <button class="d-mini-btn" onclick="setPublicCircuit(false, 0)">恢复公网</button>
+          </div>
+        </div>
+        <div class="sw-row">
           <div><div style="font-size:13.5px;font-weight:700">通知免打扰</div><div style="font-size:12px;color:var(--ink2)">关闭后台任务完成/失败/超时时的右下角气球通知</div></div>
           <button class="sw" id="swDisableNotifications" onclick="togglePolicy('disableNotifications')"></button>
         </div>
@@ -1069,6 +1101,15 @@
         <div class="sw-row">
           <div><div style="font-size:13.5px;font-weight:700">拦截浏览器访问内网</div><div style="font-size:12px;color:var(--ink2)">阻止 browser_control 打开回环/私网/链路本地地址（白名单写在 browserAllowedHosts）</div></div>
           <button class="sw" id="swBrowserBlockPrivate" onclick="togglePolicy('browserBlockPrivate')"></button>
+        </div>
+        <div class="sw-row">
+          <div><div style="font-size:13.5px;font-weight:700">媒体自动压缩（省隧道流量）</div><div style="font-size:12px;color:var(--ink2)">传给模型的预览图自动缩放与压缩编码</div></div>
+          <button class="sw" id="swAutoCompressMedia" onclick="togglePolicy('autoCompressMedia')"></button>
+        </div>
+        <div style="display:flex;align-items:center;gap:8px;margin:2px 0 10px;font-size:12px;color:var(--ink2)">
+          <span>压缩质量</span>
+          <input class="sub-input mono" id="mediaQualityInput" type="number" min="30" max="95" style="width:72px;height:28px;border-radius:6px;padding:0 6px" />
+          <button class="d-mini-btn" onclick="saveMediaQuality()">保存</button>
         </div>
         <div class="sw-row">
           <div><div style="font-size:13.5px;font-weight:700">开机自动启动</div><div style="font-size:12px;color:var(--ink2)">后台静默托盘常驻</div></div>
@@ -1101,8 +1142,10 @@
         </div>
         <div style="display:flex;gap:8px;flex-wrap:wrap;margin-top:8px">
           <button class="d-mini-btn" onclick="openExtDir()">打开浏览器扩展目录</button>
+          <button class="d-mini-btn" id="btnCheckUpdate" onclick="checkUpdate()">检查更新</button>
           <button class="d-mini-btn danger" onclick="rotateSecret()">重置接入密钥</button>
         </div>
+        <div id="updateStatusBox" style="margin-top:8px;font-size:12px;color:var(--ink2);display:none"></div>
       </div>
     </div>
   </aside>
@@ -1942,7 +1985,7 @@ function switchView(v) {
     startThemeCanvas();
   } else {
     stopBgLoop();
-    if (v === "logs") { loadLogs(); loadCheckpoints(); }
+    if (v === "logs") { loadLogs(); loadAuditTimeline(); loadCheckpoints(); }
     if (v === "assets") { loadTools(); loadMedia(); }
   }
 }
@@ -1955,11 +1998,84 @@ function setLogSub(s) {
   logSub = s;
   const btns = document.querySelectorAll("#logModeSeg button");
   btns[0].classList.toggle("active", s === "logs");
-  btns[1].classList.toggle("active", s === "checkpoints");
+  btns[1].classList.toggle("active", s === "timeline");
+  btns[2].classList.toggle("active", s === "checkpoints");
   document.getElementById("logsCard").style.display = s === "logs" ? "flex" : "none";
+  document.getElementById("timelineCard").style.display = s === "timeline" ? "flex" : "none";
   document.getElementById("cpCard").style.display = s === "checkpoints" ? "flex" : "none";
   document.getElementById("logFilters").style.display = s === "logs" ? "flex" : "none";
+  if (s === "timeline") loadAuditTimeline();
   if (s === "checkpoints") loadCheckpoints();
+}
+
+async function loadAuditTimeline() {
+  try {
+    const q = document.getElementById("auditSearch")?.value || "";
+    const onlyMut = document.getElementById("auditOnlyMut")?.checked ? "1" : "0";
+    const d = await api(`/api/audit/timeline?limit=100&onlyMutations=${onlyMut}&q=${encodeURIComponent(q)}`);
+    const events = d.events || [];
+    const el = document.getElementById("timelineList");
+    if (!el) return;
+    if (!events.length) {
+      el.innerHTML = `<div style="padding:36px;text-align:center;color:var(--ink3)">暂无匹配的审计记录</div>`;
+      return;
+    }
+    el.innerHTML = events.map(ev => {
+      const ts = String(ev.timestamp || "").replace("T", " ").slice(0, 19);
+      const statusBadge = ev.isError
+        ? `<span class="lvl-badge ERROR mono">ERR</span>`
+        : `<span class="lvl-badge INFO mono">OK</span>`;
+      const cps = Array.isArray(ev.checkpoints) ? ev.checkpoints : [];
+      const cpHtml = cps.length ? `<div style="margin-top:6px;display:flex;flex-direction:column;gap:4px">${cps.map(cp => `
+        <div style="display:flex;align-items:center;justify-content:space-between;gap:8px;padding:6px 8px;border-radius:8px;background:rgba(125,125,125,0.08);font-size:12px">
+          <span class="mono" style="overflow:hidden;text-overflow:ellipsis;white-space:nowrap">${esc(cp.action || "edit")} · ${esc(cp.path)}</span>
+          ${cp.rolledBack
+            ? `<span class="mono" style="font-size:11px;color:var(--ink3);white-space:nowrap">已回滚</span>`
+            : `<button class="d-mini-btn" style="padding:2px 8px;font-size:11.5px;white-space:nowrap" onclick="restoreCp('${esc(cp.id)}').then(()=>loadAuditTimeline())">一键撤销</button>`}
+        </div>
+      `).join("")}</div>` : "";
+      const errHtml = ev.isError && ev.errorMsg ? `<div class="mono" style="font-size:11.5px;color:#d93025;margin-top:4px">${esc(ev.errorMsg)}</div>` : "";
+      return `<div class="log-row" style="display:block;cursor:default">
+        <div style="display:flex;align-items:center;justify-content:space-between;gap:8px;flex-wrap:wrap">
+          <div style="display:flex;align-items:center;gap:8px">
+            ${statusBadge}
+            <strong class="mono" style="font-size:13px">${esc(ev.tool)}</strong>
+            <span class="mono" style="font-size:11.5px;color:var(--ink3)">${ev.durationMs || 0} ms</span>
+          </div>
+          <span class="mono" style="font-size:11.5px;color:var(--ink3)">${esc(ts)}</span>
+        </div>
+        ${ev.workspace ? `<div class="mono" style="font-size:11.5px;color:var(--ink3);margin-top:3px">工作区：${esc(ev.workspace)}</div>` : ""}
+        ${errHtml}
+        ${cpHtml}
+      </div>`;
+    }).join("");
+  } catch (e) {
+    const el = document.getElementById("timelineList");
+    if (el) el.innerHTML = `<div style="padding:24px;text-align:center;color:#d93025">加载审计时间线失败：${esc(e.message)}</div>`;
+  }
+}
+
+async function checkUpdate() {
+  const btn = document.getElementById("btnCheckUpdate");
+  const box = document.getElementById("updateStatusBox");
+  if (btn) { btn.disabled = true; btn.textContent = "检查中…"; }
+  if (box) { box.style.display = "block"; box.textContent = "正在查询 GitHub Releases…"; }
+  try {
+    const d = await api("/api/update/check");
+    if (!d.ok) {
+      box.innerHTML = `<span style="color:#d93025">检查失败：${esc(d.error || "未知错误")}</span>`;
+    } else if (d.hasUpdate) {
+      box.innerHTML = `发现新版本 <strong class="mono">${esc(d.latest)}</strong>（当前 ${esc(d.current)}） · <a href="${esc(d.downloadUrl || d.htmlUrl)}" target="_blank" rel="noopener">前往下载</a>`;
+      toast(`发现新版本 ${d.latest}`);
+    } else {
+      box.innerHTML = `当前已是最新版本 <strong class="mono">${esc(d.current)}</strong>`;
+      toast("当前已是最新版本");
+    }
+  } catch (e) {
+    if (box) box.innerHTML = `<span style="color:#d93025">请求失败：${esc(e.message)}</span>`;
+  } finally {
+    if (btn) { btn.disabled = false; btn.textContent = "检查更新"; }
+  }
 }
 
 async function loadLogs() {
@@ -2941,11 +3057,36 @@ function renderDrawer() {
   document.getElementById("swWorkspaceLock").classList.toggle("on", statusData.workspaceLock !== false);
   document.getElementById("swReadOnly").classList.toggle("on", !!statusData.readOnlyMode);
   document.getElementById("swDisableShell").classList.toggle("on", !!statusData.disableShell);
+  const swSafe = document.getElementById("swAllowWhitelistedShell");
+  if (swSafe) swSafe.classList.toggle("on", statusData.allowWhitelistedShell !== false);
+  const wlEl = document.getElementById("safeCmdWhitelistInput");
+  if (wlEl && document.activeElement !== wlEl) {
+    wlEl.value = Array.isArray(statusData.safeCommandWhitelist) ? statusData.safeCommandWhitelist.join("\n") : "";
+  }
+  const cText = document.getElementById("circuitStatusText");
+  if (cText) {
+    if (statusData.publicCircuitActive) {
+      if (statusData.publicCircuitUntil > 0) {
+        const leftMin = Math.max(1, Math.ceil((statusData.publicCircuitUntil - Math.floor(Date.now()/1000)) / 60));
+        cText.textContent = `已熔断（约剩 ${leftMin} 分钟）`;
+      } else {
+        cText.textContent = "已持续熔断";
+      }
+      cText.style.color = "#d93025";
+    } else {
+      cText.textContent = "正常放行";
+      cText.style.color = "var(--ink2)";
+    }
+  }
 const swNotif = document.getElementById("swDisableNotifications");
 if (swNotif) swNotif.classList.toggle("on", !!statusData.disableNotifications);
   document.getElementById("swForeground").classList.toggle("on", !!statusData.allowForegroundInput);
   document.getElementById("swAutoApprove").classList.toggle("on", !!statusData.autoApproveWeb);
   document.getElementById("swBrowserBlockPrivate").classList.toggle("on", statusData.browserBlockPrivate !== false);
+  const swComp = document.getElementById("swAutoCompressMedia");
+  if (swComp) swComp.classList.toggle("on", statusData.autoCompressMedia !== false);
+  const qInp = document.getElementById("mediaQualityInput");
+  if (qInp && document.activeElement !== qInp) qInp.value = statusData.mediaCompressQuality || 82;
   document.getElementById("swAutostart").classList.toggle("on", !!statusData.autostart);
   document.getElementById("sysRuntimeInfo").textContent =
     `内存 ${Number(statusData.memAllocMB || 0).toFixed(1)} MB · 运行 ${fmtUp(statusData.uptimeSec)}`;
@@ -2960,10 +3101,12 @@ if (swNotif) swNotif.classList.toggle("on", !!statusData.disableNotifications);
       </div>
       <div style="display:flex;gap:4px;flex-shrink:0">
         ${p.id!==projectsData.activeProjectId ? `<button class="d-mini-btn" onclick="activateProject('${esc(p.id)}')">激活</button>` : ""}
+        <button class="d-mini-btn" onclick="toggleProjectPolicyEditor('${esc(p.id)}')">策略</button>
         <button class="d-mini-btn" onclick="openProjectDir('${esc(p.id)}')">打开</button>
         <button class="d-mini-btn danger" onclick="deleteProject('${esc(p.id)}')">删</button>
       </div>
-    </div>`).join("") : `<div style="font-size:12px;color:var(--ink3)">尚未创建项目工作区</div>`;
+    </div>
+    ${renderProjectPolicyEditor(p)}`).join("") : `<div style="font-size:12px;color:var(--ink3)">尚未创建项目工作区</div>`;
 
   const rBox = document.getElementById("drawerRoots");
   const rlist = statusData.allowedRoots || [];
@@ -2985,7 +3128,7 @@ async function setExecMode(m) {
   } catch (e) { toast(e.message, true); }
 }
 async function togglePolicy(key) {
-  const next = !(key === "workspaceLock" ? statusData.workspaceLock !== false : key === "browserBlockPrivate" ? statusData.browserBlockPrivate !== false : !!statusData[key]);
+  const next = !(key === "workspaceLock" || key === "browserBlockPrivate" || key === "allowWhitelistedShell" || key === "autoCompressMedia" ? statusData[key] !== false : !!statusData[key]);
   try {
     await api("/api/policy", "POST", { [key]: next });
     statusData[key] = next;
@@ -2993,6 +3136,131 @@ async function togglePolicy(key) {
     renderHomeStage();
     toast("安全策略已保存");
   } catch (e) { toast(e.message, true); }
+}
+
+async function saveMediaQuality() {
+  const el = document.getElementById("mediaQualityInput");
+  if (!el) return;
+  const q = Math.max(30, Math.min(95, Math.round(Number(el.value) || 82)));
+  try {
+    await api("/api/policy", "POST", { mediaCompressQuality: q });
+    statusData.mediaCompressQuality = q;
+    el.value = q;
+    toast(`已保存媒体压缩质量：${q}`);
+  } catch (e) { toast("保存失败：" + e.message, true); }
+}
+
+async function saveSafeCommandWhitelist() {
+  const el = document.getElementById("safeCmdWhitelistInput");
+  if (!el) return;
+  const list = el.value.split(/\r?\n/).map(s => s.trim()).filter(Boolean);
+  try {
+    await api("/api/policy", "POST", { safeCommandWhitelist: list });
+    statusData.safeCommandWhitelist = list;
+    toast(`已保存 ${list.length} 条安全命令白名单`);
+  } catch (e) { toast("保存失败：" + e.message, true); }
+}
+
+async function setPublicCircuit(open, minutes) {
+  try {
+    const body = open && minutes > 0
+      ? { publicCircuitOpen: true, publicCircuitMinutes: minutes }
+      : { publicCircuitOpen: !!open, publicCircuitUntil: 0 };
+    await api("/api/policy", "POST", body);
+    await loadStatus();
+    renderDrawer();
+    toast(open ? (minutes > 0 ? `已熔断公网接入 ${minutes} 分钟` : "已持续熔断公网接入") : "已恢复公网接入");
+  } catch (e) { toast("操作失败：" + e.message, true); }
+}
+
+let openPolicyProjectId = "";
+function toggleProjectPolicyEditor(id) {
+  openPolicyProjectId = (openPolicyProjectId === id) ? "" : id;
+  renderDrawer();
+}
+function renderProjectPolicyEditor(p) {
+  if (openPolicyProjectId !== p.id) return "";
+  const pol = p.policy || {};
+  const roVal = pol.readOnly === true ? "true" : (pol.readOnly === false ? "false" : "");
+  const shVal = pol.disableShell === true ? "true" : (pol.disableShell === false ? "false" : "");
+  const safeStr = Array.isArray(pol.safeCommands) ? pol.safeCommands.join("\n") : "";
+  const pid = esc(p.id);
+  return `<div style="padding:10px;margin:-2px 0 8px;border-radius:10px;border:1px dashed var(--accent);background:rgba(125,125,125,0.04);font-size:12px">
+    <div style="display:grid;grid-template-columns:1fr 1fr;gap:6px;margin-bottom:6px">
+      <label>工具预设
+        <select class="sub-input" id="ppPreset_${pid}" style="width:100%;height:30px;margin-top:2px">
+          <option value="" ${!pol.preset?'selected':''}>继承全局</option>
+          <option value="writing" ${pol.preset==='writing'?'selected':''}>日常文件</option>
+          <option value="coding" ${pol.preset==='coding'?'selected':''}>编程开发</option>
+          <option value="full" ${pol.preset==='full'?'selected':''}>全功能</option>
+        </select>
+      </label>
+      <label>执行节奏
+        <select class="sub-input" id="ppExec_${pid}" style="width:100%;height:30px;margin-top:2px">
+          <option value="" ${!pol.executionMode?'selected':''}>继承全局</option>
+          <option value="turbo" ${pol.executionMode==='turbo'?'selected':''}>极速</option>
+          <option value="balanced" ${pol.executionMode==='balanced'?'selected':''}>平衡</option>
+          <option value="confirm" ${pol.executionMode==='confirm'?'selected':''}>确认</option>
+        </select>
+      </label>
+      <label>只读模式
+        <select class="sub-input" id="ppRO_${pid}" style="width:100%;height:30px;margin-top:2px">
+          <option value="" ${roVal===''?'selected':''}>继承全局</option>
+          <option value="true" ${roVal==='true'?'selected':''}>强制只读</option>
+          <option value="false" ${roVal==='false'?'selected':''}>允许写入</option>
+        </select>
+      </label>
+      <label>禁用终端
+        <select class="sub-input" id="ppShell_${pid}" style="width:100%;height:30px;margin-top:2px">
+          <option value="" ${shVal===''?'selected':''}>继承全局</option>
+          <option value="true" ${shVal==='true'?'selected':''}>禁用终端</option>
+          <option value="false" ${shVal==='false'?'selected':''}>允许终端</option>
+        </select>
+      </label>
+    </div>
+    <label style="display:block;margin-bottom:6px">项目附加安全命令前缀（每行一个）
+      <textarea class="sub-input mono" id="ppSafe_${pid}" rows="2" style="width:100%;margin-top:2px;padding:6px;border-radius:6px;box-sizing:border-box">${esc(safeStr)}</textarea>
+    </label>
+    <div style="display:flex;gap:6px;justify-content:flex-end">
+      <button class="d-mini-btn" onclick="resetProjectPolicy('${pid}')">重置继承</button>
+      <button class="d-mini-btn" onclick="saveProjectPolicy('${pid}')">保存策略</button>
+    </div>
+  </div>`;
+}
+async function saveProjectPolicy(id) {
+  const preset = document.getElementById("ppPreset_" + id)?.value || "";
+  const executionMode = document.getElementById("ppExec_" + id)?.value || "";
+  const roStr = document.getElementById("ppRO_" + id)?.value || "";
+  const shStr = document.getElementById("ppShell_" + id)?.value || "";
+  const safeStr = document.getElementById("ppSafe_" + id)?.value || "";
+  const policy = {
+    preset,
+    executionMode,
+    safeCommands: safeStr.split(/\r?\n/).map(s => s.trim()).filter(Boolean)
+  };
+  if (roStr === "true") policy.readOnly = true;
+  if (roStr === "false") policy.readOnly = false;
+  if (shStr === "true") policy.disableShell = true;
+  if (shStr === "false") policy.disableShell = false;
+  try {
+    const d = await api("/api/projects/policy", "POST", { id, policy });
+    const list = projectsData.projects || [];
+    const idx = list.findIndex(x => x.id === id);
+    if (idx >= 0 && d.project) list[idx] = d.project;
+    renderDrawer();
+    toast("项目策略已保存");
+  } catch (e) { toast("保存失败：" + e.message, true); }
+}
+async function resetProjectPolicy(id) {
+  try {
+    const d = await api("/api/projects/policy", "POST", { id, reset: true });
+    const list = projectsData.projects || [];
+    const idx = list.findIndex(x => x.id === id);
+    if (idx >= 0 && d.project) list[idx] = d.project;
+    openPolicyProjectId = "";
+    renderDrawer();
+    toast("已重置为继承全局策略");
+  } catch (e) { toast("重置失败：" + e.message, true); }
 }
 async function toggleAutostart() {
   const next = !statusData.autostart;

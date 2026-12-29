@@ -70,3 +70,61 @@ func (b *Bundle) confirmDangerousCommand(tool, text string, args map[string]any)
 	}
 	return fmt.Errorf("[needs_confirmation] %s matched dangerous pattern(s): %s. The command was NOT executed. Ask the user to approve it explicitly, then call %s again with confirm=true.", tool, strings.Join(hits, ", "), tool)
 }
+
+// shellInjectionChars blocks chaining, piping, redirection, and subshell expansion
+// when evaluating whether a command qualifies for the safe command whitelist.
+var shellMetaBlockRe = regexp.MustCompile("[\r\n;|&><`]|\\$\\(|\\$\\{|@\\(")
+
+// dangerousFlagInSafeCmd blocks flags that turn otherwise safe tools (like go test or git)
+// into arbitrary code executors or file writers.
+var dangerousFlagInSafeCmd = []*regexp.Regexp{
+	regexp.MustCompile(`(?i)\s-exec\b`),
+	regexp.MustCompile(`(?i)\s--exec-path\b`),
+	regexp.MustCompile(`(?i)^git\s+-c\s`),
+	regexp.MustCompile(`(?i)\s--upload-pack\b`),
+	regexp.MustCompile(`(?i)\s--output(=|\s)`),
+	regexp.MustCompile(`(?i)^go\s+test\b[^\n]*\s-o(\s|=)`),
+}
+
+// IsSafeWhitelistedCommand checks if a single command strictly matches an approved
+// safe prefix (e.g. "git status", "go test") with zero shell chaining or dangerous flags.
+func IsSafeWhitelistedCommand(command string, whitelist []string) (bool, string) {
+	trimmed := strings.TrimSpace(command)
+	if trimmed == "" || len(whitelist) == 0 {
+		return false, ""
+	}
+	if shellMetaBlockRe.MatchString(trimmed) {
+		return false, ""
+	}
+	if len(matchDangerousCommand(trimmed)) > 0 {
+		return false, ""
+	}
+	for _, re := range dangerousFlagInSafeCmd {
+		if re.MatchString(trimmed) {
+			return false, ""
+		}
+	}
+	normCmd := strings.Join(strings.Fields(trimmed), " ")
+	lowCmd := strings.ToLower(normCmd)
+
+	for _, rawRule := range whitelist {
+		rule := strings.ToLower(strings.Join(strings.Fields(strings.TrimSpace(rawRule)), " "))
+		if rule == "" {
+			continue
+		}
+		if lowCmd == rule || strings.HasPrefix(lowCmd, rule+" ") {
+			return true, rule
+		}
+	}
+	return false, ""
+}
+
+// IsReadOnlySafeCommand returns true when the matched whitelist rule is strictly
+// observational (cannot mutate workspace files even during test execution).
+func IsReadOnlySafeCommand(matchedRule string) bool {
+	switch strings.ToLower(strings.TrimSpace(matchedRule)) {
+	case "git status", "git diff", "git log", "git show", "git branch", "git rev-parse", "go version", "go list":
+		return true
+	}
+	return false
+}

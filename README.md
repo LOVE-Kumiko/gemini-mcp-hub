@@ -6,7 +6,7 @@
 
 <img src="./internal/admin/gemini-chan.png" width="108" height="108" alt="Gemini MCP Hub" />
 
-# Gemini MCP Hub v2.5.0
+# Gemini MCP Hub v2.6.0
 
 **零依赖 Go 原生单文件 · 让网页版 / 桌面端 / 手机端 Gemini 拥有本机全能开发与零打扰 Computer Use 能力**
 
@@ -18,14 +18,27 @@
 <p>
   <a href="./docs/SKILL-PROMPT.md">Gemini 技能指令模板</a> ·
   <a href="./cf-worker/worker.js">Cloudflare 永久隧道源码</a> ·
-  <a href="https://github.com/LOVE-Kumiko/gemini-mcp-hub/releases">下载 v2.5.0 最新版</a>
+  <a href="https://github.com/LOVE-Kumiko/gemini-mcp-hub/releases">下载 v2.6.0 最新版</a>
 </p>
 
 </div>
 
 ---
 
-# gemini-mcp-hub v2.5.0
+# gemini-mcp-hub v2.6.0
+
+本版本在 v2.5.0 的基础上完成了一轮安全加固与可观测性增强，并统一了版本号 **v2.6.0**。
+
+## ✨ v2.6.0 新增
+
+- **项目级安全策略**：按项目生效的工具预设与命令策略（命令白名单、二次确认、只读模式），设置页可查看当前生效值。
+- **审计时间线**：控制台新增工具调用审计时间线，记录工具名、耗时、工作区与错误摘要，输出统一脱敏。
+- **公网隧道熔断**：可一键开启公网熔断，断开当前隧道并阻止重连，到期自动恢复。
+- **媒体自动压缩**：图片读取与预览按配置自动压缩，透明通道与动图保持原样。
+- **选择器热更新**：Gemini 网页选择器在控制台编辑后约 8 秒内热生效，无需重载扩展。
+- **检查更新**：控制台一键检查 GitHub Releases 新版本。
+
+## 📦 v2.5.0 更新回顾
 
 本版本重点围绕**项目级上下文复用、后台长任务提醒、一键安全撤销、无痛迁移备份与小白首启体验**进行升级，内置原生 MCP 工具数增至 **35 个**。
 
@@ -61,7 +74,7 @@
 2. 备份旧程序与 `config.json` 后，替换为新版 `gemini-mcp-hub.exe`。
 3. 重新启动后，点击控制台工具栏的 **「新手引导」** 或刷新 Gemini 页面即可生效。
 
-> **安全与稳定性修复说明**：本仓库在 v2.0 基础上合入了安全与稳定性修复，当前版本 v2.5.0。完整说明见 [FIXES.md](./FIXES.md)。
+> **安全与稳定性修复说明**：本仓库在 v2.0 基础上合入了安全与稳定性修复，当前版本 v2.6.0。完整说明见 [FIXES.md](./FIXES.md)。
 
 ### 修复摘要
 

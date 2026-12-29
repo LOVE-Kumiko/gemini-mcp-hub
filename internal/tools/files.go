@@ -293,7 +293,7 @@ func (b *Bundle) handleReadFile(ctx context.Context, args map[string]any) (*mcp.
 	return mcp.TextResult(header + sb.String()), nil
 }
 
-func (b *Bundle) handleWriteFile(_ context.Context, args map[string]any) (*mcp.ToolResult, error) {
+func (b *Bundle) handleWriteFile(ctx context.Context, args map[string]any) (*mcp.ToolResult, error) {
 	p, err := b.guard.ResolvePath(strArg(args, "path", ""), true)
 	if err != nil {
 		return nil, err
@@ -301,7 +301,7 @@ func (b *Bundle) handleWriteFile(_ context.Context, args map[string]any) (*mcp.T
 	content := strArg(args, "content", "")
 	appendMode := boolArg(args, "append", false)
 
-	cp, _ := b.guard.CreateCheckpoint(p, "write_file")
+	cp, _ := b.guard.CreateCheckpointWithContext(ctx, p, "write_file")
 	if err := os.MkdirAll(filepath.Dir(p), 0o755); err != nil {
 		return nil, err
 	}
@@ -339,7 +339,7 @@ func (b *Bundle) handleWriteFile(_ context.Context, args map[string]any) (*mcp.T
 	return mcp.JSONResult(res), nil
 }
 
-func (b *Bundle) handleEditFile(_ context.Context, args map[string]any) (*mcp.ToolResult, error) {
+func (b *Bundle) handleEditFile(ctx context.Context, args map[string]any) (*mcp.ToolResult, error) {
 	p, err := b.guard.ResolvePath(strArg(args, "path", ""), true)
 	if err != nil {
 		return nil, err
@@ -404,7 +404,7 @@ func (b *Bundle) handleEditFile(_ context.Context, args map[string]any) (*mcp.To
 		text = strings.ReplaceAll(text, "\n", "\r\n")
 	}
 
-	cp, _ := b.guard.CreateCheckpoint(p, "edit_file")
+	cp, _ := b.guard.CreateCheckpointWithContext(ctx, p, "edit_file")
 	tmp := p + ".mcp.tmp"
 	if err := os.WriteFile(tmp, []byte(text), 0o644); err != nil {
 		return nil, err
@@ -654,7 +654,7 @@ func (b *Bundle) handleGrepSearch(ctx context.Context, args map[string]any) (*mc
 	}), nil
 }
 
-func (b *Bundle) handleFSManage(_ context.Context, args map[string]any) (*mcp.ToolResult, error) {
+func (b *Bundle) handleFSManage(ctx context.Context, args map[string]any) (*mcp.ToolResult, error) {
 	action := strings.ToLower(strArg(args, "action", ""))
 	switch action {
 	case "mkdir":
@@ -710,7 +710,7 @@ func (b *Bundle) handleFSManage(_ context.Context, args map[string]any) (*mcp.To
 		if err != nil {
 			return nil, err
 		}
-		cp, _ := b.guard.CreateCheckpoint(p, "delete")
+		cp, _ := b.guard.CreateCheckpointWithContext(ctx, p, "delete")
 		trashDest := filepath.Join(b.guard.TrashDir(), fmt.Sprintf("%s_%s", time.Now().Format("20060102-150405"), filepath.Base(p)))
 		if err := os.Rename(p, trashDest); err != nil {
 			return nil, fmt.Errorf("failed to move %s to trash (refusing permanent delete): %w", p, err)

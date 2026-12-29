@@ -6,7 +6,7 @@
 
 <img src="./internal/admin/gemini-chan.png" width="108" height="108" alt="Gemini MCP Hub" />
 
-# Gemini MCP Hub v2.5.0
+# Gemini MCP Hub v2.6.0
 
 **Zero-Dependency Go Single-Binary MCP Server — Give Gemini Web, Desktop & Mobile Full Local Dev & Zero-Interference Computer Use on Windows**
 
@@ -18,14 +18,25 @@
 <p>
   <a href="./docs/SKILL-PROMPT.md">Recommended Gemini Skill Prompt</a> ·
   <a href="./cf-worker/worker.js">Cloudflare Worker Relay</a> ·
-  <a href="https://github.com/LOVE-Kumiko/gemini-mcp-hub/releases">Download v2.5.0 Releases</a>
+  <a href="https://github.com/LOVE-Kumiko/gemini-mcp-hub/releases">Download v2.6.0 Releases</a>
 </p>
 
 </div>
 
 ---
 
-> **Security & stability fixes**: this repository includes security and stability fixes on top of v2.0, current version v2.5.0. Full notes: [FIXES.md](./FIXES.md).
+## ✨ New in v2.6.0
+
+- **Per-project security policy**: project-scoped tool presets and command policies (allowlist, confirmation, read-only mode), with effective values visible in settings.
+- **Audit timeline**: the dashboard now shows a tool-call audit timeline (tool, duration, workspace, error summary) with redacted output.
+- **Public tunnel circuit breaker**: one click drops the live tunnel and blocks reconnects until the breaker expires.
+- **Automatic media compression**: image reads and previews are compressed according to config; transparency and animated images are kept as-is.
+- **Hot-reloading selectors**: Gemini web selectors edited in the dashboard take effect within ~8 seconds without reloading the extension.
+- **Update check**: one-click check of GitHub Releases from the dashboard.
+
+## 📦 v2.5.0 recap
+
+> **Security & stability fixes**: this repository includes security and stability fixes on top of v2.0, current version v2.6.0. Full notes: [FIXES.md](./FIXES.md).
 
 ### Fix Summary
 

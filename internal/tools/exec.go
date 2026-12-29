@@ -375,15 +375,16 @@ func (b *Bundle) handleJobStatus(ctx context.Context, args map[string]any) (*mcp
 		return mcp.JSONResult(map[string]any{"count": len(list), "jobs": list}), nil
 
 	case "kill":
-		if b.cfgMgr.Get().ReadOnlyMode || b.cfgMgr.Get().DisableShell {
-			return nil, errors.New("job kill disabled by security policy")
-		}
 		id := strArg(args, "job_id", "")
 		b.jobMu.Lock()
 		job, ok := b.jobs[id]
 		b.jobMu.Unlock()
 		if !ok {
 			return nil, fmt.Errorf("job not found: %s", id)
+		}
+		cfg := b.cfgMgr.Get()
+		if cfg.EffectiveReadOnly(job.cwd) || (cfg.EffectiveDisableShell(job.cwd) && !cfg.AllowWhitelistedShell) {
+			return nil, errors.New("job kill disabled by security policy")
 		}
 		job.kill()
 		return mcp.JSONResult(job.snapshot()), nil
@@ -419,19 +420,30 @@ func (b *Bundle) handleJobStatus(ctx context.Context, args map[string]any) (*mcp
 
 func (b *Bundle) handleRunShell(ctx context.Context, args map[string]any) (*mcp.ToolResult, error) {
 	cfg := b.cfgMgr.Get()
-	if cfg.ReadOnlyMode || cfg.DisableShell {
-		return nil, errors.New("shell execution is disabled by server security policy")
-	}
 	command := strArg(args, "command", "")
 	if strings.TrimSpace(command) == "" {
 		return nil, errors.New("command is required")
 	}
-	if err := b.confirmDangerousCommand("run_shell", command, args); err != nil {
-		return nil, err
-	}
 	cwd, err := b.guard.ResolvePath(strArg(args, "cwd", cfg.DefaultWorkspaceDir), false)
 	if err != nil {
 		return nil, err
+	}
+	ro := cfg.EffectiveReadOnly(cwd)
+	disShell := cfg.EffectiveDisableShell(cwd)
+	safeMatch, matchedRule := IsSafeWhitelistedCommand(command, cfg.EffectiveSafeCommands(cwd))
+	if ro {
+		if !(cfg.AllowWhitelistedShell && safeMatch && IsReadOnlySafeCommand(matchedRule)) {
+			return nil, errors.New("shell execution is disabled: project or server is in readOnlyMode (only observational safe commands like 'git status' / 'git diff' are allowed)")
+		}
+	} else if disShell {
+		if !(cfg.AllowWhitelistedShell && safeMatch) {
+			return nil, errors.New("shell execution is disabled by security policy (command did not match safeCommandWhitelist; enable shell for this project or add a safe command prefix)")
+		}
+	}
+	if !safeMatch {
+		if err := b.confirmDangerousCommand("run_shell", command, args); err != nil {
+			return nil, err
+		}
 	}
 	waitSec := intArg(args, "wait_sec", 25)
 	timeoutSec := intArg(args, "timeout_sec", 300)
@@ -454,8 +466,9 @@ func (b *Bundle) handleRunShell(ctx context.Context, args map[string]any) (*mcp.
 
 func (b *Bundle) handleTerminalSession(ctx context.Context, args map[string]any) (*mcp.ToolResult, error) {
 	cfg := b.cfgMgr.Get()
-	if cfg.ReadOnlyMode || cfg.DisableShell {
-		return nil, errors.New("terminal_session is disabled by server security policy")
+	targetDir := strArg(args, "cwd", cfg.DefaultWorkspaceDir)
+	if cfg.EffectiveReadOnly(targetDir) || cfg.EffectiveDisableShell(targetDir) {
+		return nil, errors.New("terminal_session is disabled by project or server security policy")
 	}
 	action := strings.ToLower(strArg(args, "action", ""))
 	switch action {
@@ -643,19 +656,19 @@ func (b *Bundle) handleTerminalSession(ctx context.Context, args map[string]any)
 
 func (b *Bundle) handleRunScript(ctx context.Context, args map[string]any) (*mcp.ToolResult, error) {
 	cfg := b.cfgMgr.Get()
-	if cfg.ReadOnlyMode || cfg.DisableShell {
-		return nil, errors.New("script execution is disabled by server security policy")
-	}
 	rt := strings.ToLower(strArg(args, "runtime", ""))
 	code := strArg(args, "code", "")
 	if code == "" {
 		return nil, errors.New("code is required")
 	}
-	if err := b.confirmDangerousCommand("run_script", code, args); err != nil {
-		return nil, err
-	}
 	cwd, err := b.guard.ResolvePath(strArg(args, "cwd", cfg.DefaultWorkspaceDir), false)
 	if err != nil {
+		return nil, err
+	}
+	if cfg.EffectiveReadOnly(cwd) || cfg.EffectiveDisableShell(cwd) {
+		return nil, errors.New("script execution is disabled by project or server security policy")
+	}
+	if err := b.confirmDangerousCommand("run_script", code, args); err != nil {
 		return nil, err
 	}
 
@@ -814,8 +827,9 @@ func (b *Bundle) handleManageProcess(ctx context.Context, args map[string]any) (
 		return mcp.JSONResult(map[string]any{"count": len(rows), "processes": rows}), nil
 
 	case "kill":
-		if b.cfgMgr.Get().ReadOnlyMode || b.cfgMgr.Get().DisableShell {
-			return nil, errors.New("process kill disabled by security policy")
+		cfg := b.cfgMgr.Get()
+		if cfg.EffectiveReadOnly("") || cfg.EffectiveDisableShell("") {
+			return nil, errors.New("process kill disabled by project or server security policy")
 		}
 		pid := intArg(args, "pid", 0)
 		if pid <= 0 {
@@ -829,9 +843,6 @@ func (b *Bundle) handleManageProcess(ctx context.Context, args map[string]any) (
 
 	case "start":
 		cfg := b.cfgMgr.Get()
-		if cfg.ReadOnlyMode || cfg.DisableShell {
-			return nil, errors.New("process start disabled by security policy")
-		}
 		bin := strArg(args, "command", "")
 		if bin == "" {
 			return nil, errors.New("command is required")
@@ -839,6 +850,9 @@ func (b *Bundle) handleManageProcess(ctx context.Context, args map[string]any) (
 		cwd, err := b.guard.ResolvePath(strArg(args, "cwd", cfg.DefaultWorkspaceDir), false)
 		if err != nil {
 			return nil, err
+		}
+		if cfg.EffectiveReadOnly(cwd) || cfg.EffectiveDisableShell(cwd) {
+			return nil, errors.New("process start disabled by project or server security policy")
 		}
 		var cargs []string
 		if raw, ok := args["args"].([]any); ok {
